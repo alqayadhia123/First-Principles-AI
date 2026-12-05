@@ -75,3 +75,46 @@ pytest -q
 No real PDF corpus, license grant, human qrels, or research finding is supplied
 by these seed records. Synthetic CI data must not be presented as empirical
 evidence.
+
+
+## PDF extraction → registry integration
+
+Install the optional extractor and initialize the registry:
+
+```bash
+python -m pip install -e ".[dev,pdf]"
+fpai-research-db init --db research.db
+```
+
+Ingest one PDF as an unapproved candidate:
+
+```bash
+fpai-research-db ingest-pdf ./data/pdfs/example.pdf \
+  --db research.db \
+  --split unassigned \
+  --extractor pymupdf \
+  --raw-text-dir research-output/raw-text
+```
+
+Optional provenance metadata can be supplied with `--provenance path/to/evidence.json`.
+It is recorded as an assertion only; it does not verify the license or change
+the document's `candidate` status. A human must inspect the source, snapshot,
+scope, and exclusions, then explicitly verify the evidence.
+
+The command persists the extractor name/version and parameters, source SHA-256,
+page count, per-page character count and Arabic-letter ratio, heuristic page
+status, and mapped diagnostic flags. Extracted text is saved as a separate
+UTF-8 artifact whose filename includes the document ID and source hash prefix.
+Repeated runs with the same document, extractor version, and parameters reuse
+the extraction-run row. Different extractor versions or thresholds create a
+separate run.
+
+The current mappings are intentionally conservative: low-text pages are
+flagged as `SCANNED_PAGE` candidates, not confirmed scans; long tokens are
+`GLUED_WORDS` candidates; and lam-alef/mojibake/presentation-form indicators
+remain heuristic. The database's `page_flag.score` stays NULL because these
+signals have not been calibrated as probabilities.
+
+For an end-to-end smoke test, CI installs `.[dev,pdf]` and creates a tiny
+synthetic PDF with a text layer. This verifies extraction and persistence only;
+it is not a real Arabic corpus evaluation and does not establish OCR quality.
