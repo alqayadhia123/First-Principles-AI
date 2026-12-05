@@ -1,7 +1,8 @@
 {
   "functions": {
     "api/analyze.py": {
-      "maxDuration": 10
+      "maxDuration": 10,
+      "excludeFiles": "{tests/**,research/**,results/**,examples/**,docs/**,**/*.db,**/*.sqlite,**/*.csv,**/__pycache__/**,**/*.pyc}"
     }
   }
 }
