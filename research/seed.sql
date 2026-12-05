@@ -11,7 +11,9 @@ INSERT OR IGNORE INTO license_policy VALUES
 
 INSERT OR IGNORE INTO defect_type
 (code,name_ar,name_en,origin,description,repair_is_ambiguous) VALUES
-('REVERSED_LINES','ترتيب كلمات معكوس','Reversed word order','both','Reversal transformation must be explicitly defined; character reversal is a separate condition.',1),
+('REVERSED_LINES','أسطر معكوسة','Reversed lines','both','Generic candidate label; must not conflate character reversal and word-order reversal.',1),
+('CHARACTER_REVERSAL','قلب محارف السطر','Character reversal','injected','Reverse Unicode character order in selected lines; this is not word-order reversal.',1),
+('WORD_ORDER_SHUFFLE','خلط ترتيب الكلمات','Word-order shuffle','injected','Shuffle tokens within selected lines while retaining the token multiset.',1),
 ('LAM_ALEF_SWAP','اضطراب لام-ألف','Lam-alef ordering anomaly','both','Candidate pattern only; not proof of intended original text.',1),
 ('PRESENTATION_FORMS','أشكال العرض العربية','Arabic presentation forms','both','Compatibility forms; record before NFKC normalization.',0),
 ('DETACHED_DIACRITICS','تشكيل منفصل','Detached diacritics','natural','Diacritics detached from their base characters.',1),
@@ -24,10 +26,10 @@ INSERT OR IGNORE INTO defect_type
 
 INSERT OR IGNORE INTO corruption_condition VALUES
 ('C0',NULL,0.0,'Untouched source baseline',1),
-('C1','REVERSED_LINES',0.10,'10% of eligible lines transformed',0),
-('C2','REVERSED_LINES',0.30,'30% of eligible lines transformed',0),
-('C3','REVERSED_LINES',0.60,'60% of eligible lines transformed',0),
-('C4',NULL,0.30,'30% of eligible lines have word order shuffled',0),
+('C1','CHARACTER_REVERSAL',0.10,'10% of eligible lines transformed',0),
+('C2','CHARACTER_REVERSAL',0.30,'30% of eligible lines transformed',0),
+('C3','CHARACTER_REVERSAL',0.60,'60% of eligible lines transformed',0),
+('C4','WORD_ORDER_SHUFFLE',0.30,'30% of eligible lines have word order shuffled',0),
 ('C5','PRESENTATION_FORMS',0.30,'30% of eligible lines converted to Arabic presentation forms',0);
 
 INSERT OR IGNORE INTO repair_config VALUES
