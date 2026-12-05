@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+.env*
+!.env.example
+.vercel/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.db
+research-output/
