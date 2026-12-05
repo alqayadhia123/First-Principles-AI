@@ -20,6 +20,39 @@ def test_presentation_forms_are_flagged():
     assert "arabic_presentation_forms" in result.flags
 
 
+def test_presentation_forms_count_as_arabic_letters_and_ratios_stay_bounded():
+    presentation = "ﻣﺮﺣﺒﺎ" * 8
+    result = analyze_page(presentation, min_chars=1)
+
+    assert result.arabic_letters == result.arabic_presentation_letters
+    assert result.arabic_base_letters == 0
+    assert result.arabic_letter_ratio == 1.0
+    assert result.presentation_ratio == 1.0
+    assert 0.0 <= result.arabic_letter_ratio <= 1.0
+    assert 0.0 <= result.presentation_ratio <= 1.0
+    assert "arabic_presentation_forms" in result.flags
+
+
+def test_mixed_arabic_base_and_presentation_form_ratio_is_correct():
+    result = analyze_page(("مرحبا" + "ﻣﺮﺣﺒﺎ") * 8, min_chars=1)
+
+    assert result.arabic_base_letters == result.arabic_presentation_letters
+    assert result.arabic_letter_ratio == 1.0
+    assert result.presentation_ratio == 0.5
+
+
+def test_replacement_control_and_bidi_characters_are_counted_separately():
+    result = analyze_page(("نص عربي سليم " * 8) + "\ufffd\x01\u200f", min_chars=1)
+
+    assert result.replacement_chars == 1
+    assert result.control_chars == 1
+    assert result.bidi_control_chars == 1
+    assert result.replacement_control_chars == 2
+    assert "unicode_replacement_character" in result.flags
+    assert "disallowed_control_characters" in result.flags
+    assert "bidi_format_controls_review" in result.flags
+
+
 def test_low_text_volume_is_warning_not_automatic_rejection():
     result = analyze_page("عنوان", min_chars=80)
     assert result.status == "warn"
