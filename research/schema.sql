@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS corruption_condition (
 CREATE TABLE IF NOT EXISTS experiment (
   exp_id INTEGER PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
+  hyp_id TEXT REFERENCES hypothesis(hyp_id),
   description TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'planned'
     CHECK (status IN ('planned','running','done','abandoned'))
