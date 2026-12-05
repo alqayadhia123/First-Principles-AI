@@ -34,7 +34,18 @@ class handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path.rstrip("/") == "/api/analyze":
-            self._send(200, {"status": "ok", "service": "first-principles-ai-api"})
+            try:
+                import fitz
+                pdf_version = getattr(fitz, "VersionBind", "unknown")
+            except ImportError:
+                self._send(503, {"status": "degraded", "pdf_dependency": False})
+                return
+            self._send(200, {
+                "status": "ok",
+                "service": "first-principles-ai-api",
+                "pdf_dependency": True,
+                "pdf_engine_version": str(pdf_version),
+            })
         else:
             self._send(404, {"error": "Not found"})
 
