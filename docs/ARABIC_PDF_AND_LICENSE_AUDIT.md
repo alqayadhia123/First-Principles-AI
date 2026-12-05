@@ -1,0 +1,107 @@
+# Missing article-license evidence and Arabic PDF quality control
+
+## 1. Governing principle
+
+A missing Crossref/OpenAlex license field is **unknown**, not permission and not proof
+that no license exists. The pipeline distinguishes metadata discovery, evidence
+collection, and a human reuse decision. No page/PDF string match is a legal conclusion.
+
+## 2. Evidence discovery
+
+`first_principles_ai.license_evidence` inspects:
+
+- Article landing page HTML (bounded to 2 MiB, HTTP(S) only).
+- Explicit Creative Commons license URLs and anchor links.
+- Textual CC labels, including restrictive variants (NC/ND).
+- A small Arabic phrase detector that deliberately returns `unclear` rather than
+  guessing a specific license.
+- A local PDF's first three pages and final page, with SHA-256 and page locations.
+
+It does not crawl journal websites, follow arbitrary PDF links, download PDFs,
+inspect JavaScript-rendered content, or prove that a journal policy applies to
+the specific article. Network failures and unsupported content types are retained
+as warnings, not silently interpreted as absence of a license.
+
+### Decision policy
+
+| Evidence | Required action |
+|---|---|
+| Explicit article-level CC BY/CC BY-SA/CC0 URL in page/PDF | `manual_review`: confirm exact article, version, scope, date, and third-party exclusions |
+| CC BY-NC / CC BY-ND or other restrictive term | Do not place in the redistributable allowlist; review intended use separately |
+| Generic “Creative Commons” mention without exact license | `manual_review`; insufficient to identify permissions |
+| Journal-wide policy explicitly covering all articles | Keep as journal-policy evidence tier; verify policy date and article applicability manually |
+| Open access badge only, or no evidence | Not accepted; contact publisher or exclude |
+
+Do not accept a journal-level statement based only on a footer logo. Preserve a
+snapshot or archived copy, exact policy wording, URL, and retrieval timestamp.
+If a license is absent, request written confirmation for the specific article
+and ask the publisher to correct Crossref metadata.
+
+## 3. CLI
+
+```bash
+python -m first_principles_ai.license_evidence \
+  --article-url https://publisher.example/article \
+  --pdf corpus/article.pdf \
+  --out results/article-license-evidence.json
+```
+
+Install optional PDF support with `pip install -e ".[pdf]" `. The module never
+downloads the PDF automatically; supply a local file obtained from a source you
+are authorized to access.
+
+## 4. Arabic PDF extraction quality
+
+`first_principles_ai.pdf_quality` produces page-level flags for:
+
+- Very low extracted text volume (possible scan, sparse cover, or figure page).
+- Low Arabic-letter ratio.
+- Unicode replacement/control characters.
+- Arabic Presentation Forms.
+- Heuristic mojibake fragments.
+- Arabic letters separated by spaces.
+- Unusually long Arabic tokens (possible word-joining/extraction defect).
+- Diacritics at line starts and duplicate-line ratio.
+
+All signals are heuristics. In particular, Latin fragments may be legitimate
+references, URLs, identifiers, and bibliographies; presentation forms may be
+normalized later for retrieval but should be recorded before normalization.
+Short pages are warnings, not automatic failures. No OCR or automatic repair is
+performed. The optional extractor comparison reports token-set Jaccard agreement;
+it is not a gold-standard accuracy score.
+
+### CLI
+
+```bash
+python -m first_principles_ai.pdf_quality corpus/article.pdf \
+  --extractor pymupdf --compare-extractors --out results/pdf-quality
+```
+
+The output contains `pdf_quality_report.json` and `pdf_page_quality.csv`.
+PyMuPDF is installed by `pip install -e ".[pdf]" `. For extractor comparison,
+install pdfplumber separately. The comparison fails clearly if either extractor
+is unavailable; it does not silently substitute a different parser.
+
+## 5. Provenance fields to retain
+
+For each corpus item, retain:
+
+- DOI, title, authors, journal, publisher, publication date.
+- Article landing-page URL and exact PDF URL/path.
+- License identifier, canonical license URL, evidence source and exact page/section.
+- Exact quoted policy text or a captured page/PDF snapshot where permitted.
+- Evidence retrieval timestamp, reviewer, review decision, and rationale.
+- PDF SHA-256, file size, version, and download date.
+- Extraction tool/version, page-level quality report, OCR status, and warnings.
+- Third-party figure/table exclusions and any publisher correspondence.
+
+Keep license decision and extraction-quality decision as separate fields. A
+well-extracted PDF may still lack reuse permission; a correctly licensed PDF may
+still be unsuitable for the retrieval benchmark due to extraction defects.
+
+## 6. Safety and limitations
+
+The HTML fetcher only requests the supplied article URL, permits HTTP(S), limits
+the response size, and does not follow extracted links. It is a discovery aid,
+not a complete crawler or legal service. A human reviewer must inspect the
+publisher's applicable terms and the actual version used before redistribution.
