@@ -14,6 +14,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .arabic_text import analyze as analyze_arabic_text
+
 ARABIC_BLOCK = re.compile(r"[\u0600-\u06FF]")
 ARABIC_LETTER = re.compile(r"[\u0621-\u064A\u066E-\u06D3\u06FA-\u06FC\u0750-\u077F]")
 PRESENTATION = re.compile(r"[\uFB50-\uFDFF\uFE70-\uFEFF]")
@@ -24,7 +26,6 @@ SPACED_LETTERS = re.compile(r"(?<!\S)(?:[\u0621-\u064A]\s+){4,}[\u0621-\u064A](?
 COMMON_MOJIBAKE = (
     "Ø§", "Ø¨", "Øª", "Ø§Ù", "Ù…", "Ù„", "Ø¹", "Ø­", "ØªØ", "Ã˜", "Ã™", "â€",
 )
-URL_OR_EMAIL = re.compile(r"(?:https?://|www\.|[\w.+-]+@[\w.-]+)")
 DEFAULT_MIN_CHARS = 80
 
 
@@ -43,6 +44,11 @@ class PageQuality:
     glued_long_tokens: int
     tashkeel_line_starts: int
     duplicate_line_ratio: float
+    arabic_integrity_verdict: str
+    reversal_heuristic_score: float
+    lam_alef_bad_hits: int
+    lam_alef_good_hits: int
+    lam_alef_suspicious: int
     status: str = "ok"
     flags: list[str] = field(default_factory=list)
 
@@ -58,6 +64,7 @@ def analyze_page(text: str, page: int = 1, *, min_chars: int = DEFAULT_MIN_CHARS
         raise TypeError("page text must be str")
     if min_chars < 0 or not 0 <= expected_arabic_ratio <= 1:
         raise ValueError("invalid page-quality thresholds")
+
     alphabetic = sum(char.isalpha() for char in text)
     arabic_letters = len(ARABIC_LETTER.findall(text))
     ratio = arabic_letters / max(alphabetic, 1)
@@ -66,18 +73,26 @@ def analyze_page(text: str, page: int = 1, *, min_chars: int = DEFAULT_MIN_CHARS
     presentation_ratio = presentation_count / max(arabic_count, 1)
     lines = [line.strip() for line in text.splitlines() if len(line.strip()) >= 12]
     duplicate_ratio = (1 - len(set(lines)) / len(lines)) if lines else 0.0
+
+    integrity = analyze_arabic_text(text)
     result = PageQuality(
         page=page, chars=len(text), alphabetic_chars=alphabetic,
         arabic_letters=arabic_letters, arabic_letter_ratio=round(ratio, 4),
         replacement_control_chars=len(REPLACEMENT_OR_CONTROL.findall(text)),
         presentation_chars=presentation_count,
         presentation_ratio=round(presentation_ratio, 4),
-        mojibake_signals=_arabic_mojibake_signals(text),
+        mojibake_signals=_arabic_mojibake_signals(text) + integrity.forward_mojibake_hits,
         spaced_letter_runs=len(SPACED_LETTERS.findall(text)),
         glued_long_tokens=len(LONG_ARABIC_TOKEN.findall(text)),
         tashkeel_line_starts=len(TASHKEEL_AT_LINE_START.findall(text)),
         duplicate_line_ratio=round(duplicate_ratio, 4),
+        arabic_integrity_verdict=integrity.verdict,
+        reversal_heuristic_score=integrity.score,
+        lam_alef_bad_hits=integrity.lam_alef_bad_hits,
+        lam_alef_good_hits=integrity.lam_alef_good_hits,
+        lam_alef_suspicious=integrity.lam_alef_suspicious,
     )
+
     flags = result.flags
     if len(text.strip()) < min_chars:
         flags.append("low_text_volume_possible_scan_or_sparse_page")
@@ -87,6 +102,10 @@ def analyze_page(text: str, page: int = 1, *, min_chars: int = DEFAULT_MIN_CHARS
         flags.append("replacement_or_control_characters")
     if result.mojibake_signals:
         flags.append("possible_mojibake_fragments")
+    if result.arabic_integrity_verdict in (
+        "possible_mojibake", "possible_mojibake_or_reversal"
+    ):
+        flags.append("arabic_integrity_heuristic_alert")
     if result.presentation_ratio > 0.05:
         flags.append("arabic_presentation_forms")
     if result.spaced_letter_runs:
@@ -97,7 +116,10 @@ def analyze_page(text: str, page: int = 1, *, min_chars: int = DEFAULT_MIN_CHARS
         flags.append("diacritics_at_line_start")
     if result.duplicate_line_ratio > 0.30:
         flags.append("high_duplicate_line_ratio")
-    # These are warnings, not automatic proof of corruption.
+    if result.lam_alef_suspicious:
+        flags.append("possible_lam_alef_order_issue")
+
+    # These are diagnostic warnings, not proof of corruption.
     result.status = "warn" if flags else "ok"
     return result
 
@@ -131,10 +153,14 @@ def compare_extractors(path: str | Path) -> list[dict[str, Any]]:
         left_tokens, right_tokens = set(left.split()), set(right.split())
         union = left_tokens | right_tokens
         jaccard = len(left_tokens & right_tokens) / max(len(union), 1)
-        rows.append({"page": index + 1, "pymupdf_chars": len(left),
-                     "pdfplumber_chars": len(right), "token_jaccard": round(jaccard, 4),
-                     "page_missing_from_pymupdf": index >= len(a),
-                     "page_missing_from_pdfplumber": index >= len(b)})
+        rows.append({
+            "page": index + 1,
+            "pymupdf_chars": len(left),
+            "pdfplumber_chars": len(right),
+            "token_jaccard": round(jaccard, 4),
+            "page_missing_from_pymupdf": index >= len(a),
+            "page_missing_from_pdfplumber": index >= len(b),
+        })
     return rows
 
 
@@ -150,24 +176,36 @@ def inspect_pdf(path: str | Path, *, extractor: str = "pymupdf",
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(block)
     pages = _extract_pages(file_path, extractor)
-    reports = [analyze_page(text, index + 1, min_chars=min_chars,
-                            expected_arabic_ratio=expected_arabic_ratio)
-               for index, text in enumerate(pages)]
-    counts = {status: sum(report.status == status for report in reports) for status in ("ok", "warn")}
+    reports = [
+        analyze_page(text, index + 1, min_chars=min_chars,
+                     expected_arabic_ratio=expected_arabic_ratio)
+        for index, text in enumerate(pages)
+    ]
+    counts = {
+        status: sum(report.status == status for report in reports)
+        for status in ("ok", "warn")
+    }
     total = max(len(reports), 1)
     result: dict[str, Any] = {
-        "file": str(file_path), "sha256": digest.hexdigest(), "extractor": extractor,
-        "page_count": len(pages), "status_counts": counts,
+        "file": str(file_path),
+        "sha256": digest.hexdigest(),
+        "extractor": extractor,
+        "page_count": len(pages),
+        "status_counts": counts,
         "ok_page_ratio": round(counts["ok"] / total, 4),
         "warn_page_ratio": round(counts["warn"] / total, 4),
-        "document_status": "no_text" if not pages or not any(p.strip() for p in pages)
-                           else ("review_required" if counts["warn"] else "no_flags_detected"),
+        "document_status": (
+            "no_text" if not pages or not any(p.strip() for p in pages)
+            else ("review_required" if counts["warn"] else "no_flags_detected")
+        ),
         "pages": [asdict(report) for report in reports],
         "limitations": [
             "Heuristics can produce false positives and false negatives.",
             "A short page may be a cover, reference list, or figure page rather than a failed scan.",
             "No OCR is performed; image-only pages require a separately documented OCR workflow.",
             "No automatic repair, source encoding recovery, or reversal is attempted.",
+            "The reversal score is a corpus-specific mojibake heuristic, not a general RTL detector.",
+            "Lam-alef patterns are candidate indicators and require manual validation.",
             "No extraction-quality score establishes scientific validity or reuse permission.",
         ],
     }
@@ -200,14 +238,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--compare-extractors", action="store_true")
     parser.add_argument("--out", type=Path, default=Path("pdf-quality"))
     args = parser.parse_args(argv)
-    report = inspect_pdf(args.pdf, extractor=args.extractor, min_chars=args.min_chars,
-                         expected_arabic_ratio=args.expected_arabic_ratio,
-                         compare=args.compare_extractors)
+    report = inspect_pdf(
+        args.pdf, extractor=args.extractor, min_chars=args.min_chars,
+        expected_arabic_ratio=args.expected_arabic_ratio,
+        compare=args.compare_extractors,
+    )
     json_path, csv_path = write_reports(report, args.out)
-    print(json.dumps({"document_status": report["document_status"],
-                      "page_count": report["page_count"],
-                      "warn_page_ratio": report["warn_page_ratio"],
-                      "json": str(json_path), "csv": str(csv_path)}, ensure_ascii=False))
+    print(json.dumps({
+        "document_status": report["document_status"],
+        "page_count": report["page_count"],
+        "warn_page_ratio": report["warn_page_ratio"],
+        "json": str(json_path),
+        "csv": str(csv_path),
+    }, ensure_ascii=False))
     return 0
 
 
