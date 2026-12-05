@@ -2,6 +2,8 @@ import json
 import sys
 from pathlib import Path
 
+import fitz
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from api.analyze import handler
@@ -42,6 +44,33 @@ def test_chunk_api_rejects_empty_text():
         assert "أدخل نصاً صالحاً" in str(exc)
     else:
         raise AssertionError("empty text should be rejected")
+
+
+def test_pdf_api_parses_multipart_and_analyzes_real_pdf():
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "Research PDF extraction test")
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    boundary = "fpai-test-boundary"
+    body = (
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="file"; filename="sample.pdf"\r\n'
+        "Content-Type: application/pdf\r\n\r\n"
+    ).encode("ascii") + pdf_bytes + f"\r\n--{boundary}--\r\n".encode("ascii")
+
+    instance, captured = _capture_handler()
+    instance._handle_pdf(body, f"multipart/form-data; boundary={boundary}")
+
+    assert captured["status"] == 200
+    payload = captured["payload"]
+    assert payload["mode"] == "pdf"
+    assert payload["filename"] == "sample.pdf"
+    assert payload["page_count"] == 1
+    assert payload["total_chars"] > 0
+    assert len(payload["sha256"]) == 64
+    assert payload["limitations"]
 
 
 def test_upload_and_page_limits_are_explicit():
