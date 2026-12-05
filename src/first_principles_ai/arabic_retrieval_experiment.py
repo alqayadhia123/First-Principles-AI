@@ -216,8 +216,10 @@ def demo_data(n_docs: int = 8, lines_per_doc: int = 24, seed: int = 7):
 def run_condition(documents: dict[str, list[str]], questions: list[dict],
                   condition: str, k: int, seed: int, max_chars: int):
     chunks, affected = [], {}
+    seed_rng = random.Random(seed)
     for doc_id, lines in sorted(documents.items()):
-        transformed, affected_lines = corrupt_lines(lines, condition, seed)
+        document_seed = seed_rng.randrange(0, 2**32)
+        transformed, affected_lines = corrupt_lines(lines, condition, document_seed)
         affected[doc_id] = affected_lines
         chunks.extend(chunk_lines(doc_id, transformed, max_chars=max_chars))
     retriever = BM25([chunk["text"] for chunk in chunks])
@@ -249,6 +251,8 @@ def _mean(values: Iterable[float]) -> float:
 def run_experiment(documents: dict[str, list[str]], questions: list[dict], *,
                    k: int = 5, seeds: int = 3, max_chars: int = 500,
                    out_dir: Path = Path("output")) -> dict:
+    if not documents:
+        raise ValueError("at least one document is required")
     if not questions:
         raise ValueError("at least one question is required")
     if k < 1 or seeds < 1 or max_chars < 1:
