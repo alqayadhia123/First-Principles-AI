@@ -93,3 +93,14 @@ def test_journal_license_never_overrides_article_level_evidence():
          patch("first_principles_ai.license_verification.openalex_metadata", return_value=None):
         result = verify_article("10.1234/example", journal_license="cc-by")
     assert result["status"] == "manual_review"
+
+
+def test_missing_metadata_triggers_page_pdf_evidence_fallback():
+    with patch("first_principles_ai.license_verification.crossref_metadata", return_value=[]), \
+         patch("first_principles_ai.license_verification.openalex_metadata", return_value=None), \
+         patch("first_principles_ai.license_evidence.inspect_missing_license",
+               return_value={"status": "manual_review", "candidate_evidence_count": 1}) as fallback:
+        result = verify_article("10.1234/example", article_url="https://example.org/article")
+    fallback.assert_called_once_with(article_url="https://example.org/article", pdf_path=None)
+    assert result["status"] == "manual_review"
+    assert result["fallback_evidence"]["candidate_evidence_count"] == 1
