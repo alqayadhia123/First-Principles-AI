@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
 
+from . import pdf_quality
+
 from .arabic_retrieval_experiment import holm_adjust, paired_bootstrap, paired_permutation_p
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -140,6 +142,173 @@ def accept_document(con: sqlite3.Connection, doc_id: int) -> None:
         raise ValueError(f"document {doc_id} not found")
 
 
+
+def _extractor_version(name: str) -> str:
+    if name == "pymupdf":
+        try:
+            import fitz
+        except ImportError as exc:
+            raise RuntimeError("Install PDF support with: pip install first-principles-ai[pdf]") from exc
+        return str(getattr(fitz, "VersionBind", "unknown"))
+    if name == "pdfplumber":
+        try:
+            import pdfplumber
+        except ImportError as exc:
+            raise RuntimeError("Install pdfplumber to use this extractor") from exc
+        return str(getattr(pdfplumber, "__version__", "unknown"))
+    raise ValueError("extractor must be pymupdf or pdfplumber")
+
+
+def ingest_pdf(
+    con: sqlite3.Connection,
+    pdf_path: str | Path,
+    *,
+    title: str | None = None,
+    split: str = "unassigned",
+    provenance_path: str | Path | None = None,
+    extractor: str = "pymupdf",
+    min_chars: int = pdf_quality.DEFAULT_MIN_CHARS,
+    expected_arabic_ratio: float = 0.15,
+    raw_text_dir: str | Path | None = None,
+) -> tuple[int, int, dict]:
+    """Extract and persist page diagnostics without accepting the document.
+
+    Defect mappings are heuristic flags, never confirmed labels. A PDF remains
+    a candidate until a human separately verifies its license evidence.
+    """
+    pdf = Path(pdf_path)
+    if not pdf.is_file() or pdf.suffix.lower() != ".pdf":
+        raise ValueError("pdf_path must point to an existing PDF file")
+    version = _extractor_version(extractor)
+    if min_chars < 0 or not 0 <= expected_arabic_ratio <= 1:
+        raise ValueError("invalid page-quality thresholds")
+
+    doc_id = register_pdf(
+        con, pdf, title=title, split=split, provenance_path=provenance_path
+    )
+    params = {
+        "extractor": extractor,
+        "extractor_version": version,
+        "checker_version": "pdf-quality-v0.1.0",
+        "min_chars": min_chars,
+        "expected_arabic_ratio": expected_arabic_ratio,
+    }
+    params_json = json.dumps(params, sort_keys=True, separators=(",", ":"))
+    con.execute(
+        "INSERT OR IGNORE INTO extractor(name,version,notes) VALUES (?,?,?)",
+        (extractor, version, "Version reported by installed extraction library"),
+    )
+    extractor_id = int(con.execute(
+        "SELECT extractor_id FROM extractor WHERE name=? AND version=?",
+        (extractor, version),
+    ).fetchone()["extractor_id"])
+
+    pages = pdf_quality._extract_pages(pdf, extractor)
+    page_reports = [
+        pdf_quality.analyze_page(
+            page_text, index + 1, min_chars=min_chars,
+            expected_arabic_ratio=expected_arabic_ratio,
+        )
+        for index, page_text in enumerate(pages)
+    ]
+    digest = sha256_file(pdf)
+    raw_path = None
+    if raw_text_dir is not None:
+        output_dir = Path(raw_text_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        raw_file = output_dir / f"{doc_id}-{digest[:12]}.txt"
+        raw_file.write_text(
+            "\\n\\n".join(pages), encoding="utf-8"
+        )
+        raw_path = str(raw_file.resolve())
+
+    existing = con.execute(
+        """SELECT ex_run_id FROM extraction_run
+           WHERE doc_id=? AND extractor_id=? AND params_json=?""",
+        (doc_id, extractor_id, params_json),
+    ).fetchone()
+    if existing:
+        ex_run_id = int(existing["ex_run_id"])
+    else:
+        cur = con.execute(
+            """INSERT INTO extraction_run
+               (doc_id,extractor_id,params_json,raw_text_path)
+               VALUES (?,?,?,?)""",
+            (doc_id, extractor_id, params_json, raw_path),
+        )
+        ex_run_id = int(cur.lastrowid)
+
+    if raw_path:
+        con.execute(
+            "UPDATE extraction_run SET raw_text_path=? WHERE ex_run_id=?",
+            (raw_path, ex_run_id),
+        )
+
+    defect_mapping = {
+        "possible_mojibake_fragments": "MOJIBAKE",
+        "arabic_integrity_heuristic_alert": "MOJIBAKE",
+        "arabic_presentation_forms": "PRESENTATION_FORMS",
+        "possible_disconnected_arabic_letters": "LETTER_SPACING",
+        "unusually_long_arabic_tokens": "GLUED_WORDS",
+        "low_text_volume_possible_scan_or_sparse_page": "SCANNED_PAGE",
+        "possible_lam_alef_order_issue": "LAM_ALEF_SWAP",
+    }
+    for report in page_reports:
+        con.execute(
+            """INSERT OR IGNORE INTO page_quality
+               (ex_run_id,page_no,chars,arabic_ratio,status,checker_version)
+               VALUES (?,?,?,?,?,?)""",
+            (ex_run_id, report.page, report.chars,
+             report.arabic_letter_ratio, report.status,
+             "pdf-quality-v0.1.0"),
+        )
+        pq = con.execute(
+            """SELECT pq_id FROM page_quality
+               WHERE ex_run_id=? AND page_no=? AND checker_version=?""",
+            (ex_run_id, report.page, "pdf-quality-v0.1.0"),
+        ).fetchone()
+        pq_id = int(pq["pq_id"])
+        for flag in report.flags:
+            defect_code = defect_mapping.get(flag)
+            if defect_code:
+                con.execute(
+                    """INSERT OR IGNORE INTO page_flag(pq_id,defect_code,score)
+                       VALUES (?,?,NULL)""",
+                    (pq_id, defect_code),
+                )
+
+    con.execute(
+        "UPDATE document SET n_pages=? WHERE doc_id=?", (len(pages), doc_id)
+    )
+    counts = {
+        status: sum(report.status == status for report in page_reports)
+        for status in ("ok", "warn")
+    }
+    result = {
+        "file": str(pdf),
+        "sha256": digest,
+        "extractor": extractor,
+        "extractor_version": version,
+        "page_count": len(pages),
+        "status_counts": counts,
+        "document_status": (
+            "no_text" if not pages or not any(page.strip() for page in pages)
+            else ("review_required" if counts["warn"] else "no_flags_detected")
+        ),
+        "pages": [
+            {**pdf_quality.asdict(report)} for report in page_reports
+        ],
+        "raw_text_path": raw_path,
+        "license_status": "candidate_not_accepted",
+        "limitations": [
+            "Defect flags are heuristic candidates, not human-confirmed labels.",
+            "Low text volume is not proof that a page is scanned.",
+            "No OCR, automatic repair, or legal license decision is performed.",
+        ],
+    }
+    return doc_id, ex_run_id, result
+
+
 def add_experiment_run(
     con: sqlite3.Connection,
     *,
@@ -262,9 +431,43 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     init_parser = sub.add_parser("init", help="initialize the research SQLite database")
     init_parser.add_argument("--db", type=Path, default=ROOT / "research.db")
+
+    ingest_parser = sub.add_parser(
+        "ingest-pdf", help="extract a PDF and persist page-level quality diagnostics"
+    )
+    ingest_parser.add_argument("pdf", type=Path)
+    ingest_parser.add_argument("--db", type=Path, default=ROOT / "research.db")
+    ingest_parser.add_argument("--title")
+    ingest_parser.add_argument("--split", choices=("dev", "test", "unassigned"), default="unassigned")
+    ingest_parser.add_argument("--provenance", type=Path)
+    ingest_parser.add_argument("--extractor", choices=("pymupdf", "pdfplumber"), default="pymupdf")
+    ingest_parser.add_argument("--min-chars", type=int, default=pdf_quality.DEFAULT_MIN_CHARS)
+    ingest_parser.add_argument("--expected-arabic-ratio", type=float, default=0.15)
+    ingest_parser.add_argument("--raw-text-dir", type=Path, default=Path("research-output/raw-text"))
+
     args = parser.parse_args()
     if args.command == "init":
         print(initialize_database(args.db))
+        return
+    if args.command == "ingest-pdf":
+        if not args.db.exists():
+            initialize_database(args.db)
+        with connect_database(args.db) as con:
+            doc_id, ex_run_id, report = ingest_pdf(
+                con, args.pdf, title=args.title, split=args.split,
+                provenance_path=args.provenance, extractor=args.extractor,
+                min_chars=args.min_chars,
+                expected_arabic_ratio=args.expected_arabic_ratio,
+                raw_text_dir=args.raw_text_dir,
+            )
+        print(json.dumps({
+            "doc_id": doc_id,
+            "ex_run_id": ex_run_id,
+            "page_count": report["page_count"],
+            "document_status": report["document_status"],
+            "license_status": report["license_status"],
+            "raw_text_path": report["raw_text_path"],
+        }, ensure_ascii=False))
 
 
 if __name__ == "__main__":
