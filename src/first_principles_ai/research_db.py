@@ -47,6 +47,36 @@ def connect_database(path: str | Path) -> sqlite3.Connection:
     return con
 
 
+PAGE_QUALITY_MIGRATION_COLUMNS = {
+    "alphabetic_chars": "INTEGER NOT NULL DEFAULT 0",
+    "replacement_control_chars": "INTEGER NOT NULL DEFAULT 0",
+    "presentation_chars": "INTEGER NOT NULL DEFAULT 0",
+    "presentation_ratio": "REAL NOT NULL DEFAULT 0",
+    "mojibake_signals": "INTEGER NOT NULL DEFAULT 0",
+    "spaced_letter_runs": "INTEGER NOT NULL DEFAULT 0",
+    "glued_long_tokens": "INTEGER NOT NULL DEFAULT 0",
+    "tashkeel_line_starts": "INTEGER NOT NULL DEFAULT 0",
+    "duplicate_line_ratio": "REAL NOT NULL DEFAULT 0",
+    "arabic_integrity_verdict": "TEXT NOT NULL DEFAULT 'unknown'",
+    "reversal_heuristic_score": "REAL NOT NULL DEFAULT 0",
+    "lam_alef_bad_hits": "INTEGER NOT NULL DEFAULT 0",
+    "lam_alef_good_hits": "INTEGER NOT NULL DEFAULT 0",
+    "lam_alef_suspicious": "INTEGER NOT NULL DEFAULT 0",
+    "encoding_recovery_available": "INTEGER NOT NULL DEFAULT 0",
+    "encoding_recovery_encoding": "TEXT NOT NULL DEFAULT ''",
+    "flags_json": "TEXT NOT NULL DEFAULT '[]'",
+}
+
+
+def _migrate_page_quality_columns(con: sqlite3.Connection) -> None:
+    existing = {
+        row["name"] for row in con.execute("PRAGMA table_info(page_quality)")
+    }
+    for name, definition in PAGE_QUALITY_MIGRATION_COLUMNS.items():
+        if name not in existing:
+            con.execute(f"ALTER TABLE page_quality ADD COLUMN {name} {definition}")
+
+
 def initialize_database(path: str | Path) -> Path:
     if not SCHEMA.is_file() or not SEED.is_file():
         raise FileNotFoundError("research/schema.sql and research/seed.sql must exist")
@@ -54,6 +84,7 @@ def initialize_database(path: str | Path) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     with connect_database(target) as con:
         con.executescript(SCHEMA.read_text(encoding="utf-8"))
+        _migrate_page_quality_columns(con)
         con.executescript(SEED.read_text(encoding="utf-8"))
     return target
 
@@ -256,11 +287,26 @@ def ingest_pdf(
     for report in page_reports:
         con.execute(
             """INSERT OR IGNORE INTO page_quality
-               (ex_run_id,page_no,chars,arabic_ratio,status,checker_version)
-               VALUES (?,?,?,?,?,?)""",
+               (ex_run_id,page_no,chars,arabic_ratio,alphabetic_chars,
+                replacement_control_chars,presentation_chars,presentation_ratio,
+                mojibake_signals,spaced_letter_runs,glued_long_tokens,
+                tashkeel_line_starts,duplicate_line_ratio,arabic_integrity_verdict,
+                reversal_heuristic_score,lam_alef_bad_hits,lam_alef_good_hits,
+                lam_alef_suspicious,encoding_recovery_available,
+                encoding_recovery_encoding,flags_json,status,checker_version)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (ex_run_id, report.page, report.chars,
-             report.arabic_letter_ratio, report.status,
-             "pdf-quality-v0.1.0"),
+             report.arabic_letter_ratio, report.alphabetic_chars,
+             report.replacement_control_chars, report.presentation_chars,
+             report.presentation_ratio, report.mojibake_signals,
+             report.spaced_letter_runs, report.glued_long_tokens,
+             report.tashkeel_line_starts, report.duplicate_line_ratio,
+             report.arabic_integrity_verdict, report.reversal_heuristic_score,
+             report.lam_alef_bad_hits, report.lam_alef_good_hits,
+             report.lam_alef_suspicious, int(report.encoding_recovery_available),
+             report.encoding_recovery_encoding,
+             json.dumps(report.flags, ensure_ascii=False),
+             report.status, "pdf-quality-v0.1.0"),
         )
         pq = con.execute(
             """SELECT pq_id FROM page_quality
