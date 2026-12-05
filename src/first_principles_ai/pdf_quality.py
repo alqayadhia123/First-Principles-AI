@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .arabic_text import analyze as analyze_arabic_text
+from .encoding_recovery import propose_cp1256_to_utf8
 
 ARABIC_BLOCK = re.compile(r"[\u0600-\u06FF]")
 ARABIC_LETTER = re.compile(r"[\u0621-\u064A\u066E-\u06D3\u06FA-\u06FC\u0750-\u077F]")
@@ -49,6 +50,8 @@ class PageQuality:
     lam_alef_bad_hits: int
     lam_alef_good_hits: int
     lam_alef_suspicious: int
+    encoding_recovery_available: bool
+    encoding_recovery_encoding: str
     status: str = "ok"
     flags: list[str] = field(default_factory=list)
 
@@ -75,6 +78,7 @@ def analyze_page(text: str, page: int = 1, *, min_chars: int = DEFAULT_MIN_CHARS
     duplicate_ratio = (1 - len(set(lines)) / len(lines)) if lines else 0.0
 
     integrity = analyze_arabic_text(text)
+    recovery = propose_cp1256_to_utf8(text)
     result = PageQuality(
         page=page, chars=len(text), alphabetic_chars=alphabetic,
         arabic_letters=arabic_letters, arabic_letter_ratio=round(ratio, 4),
@@ -91,6 +95,8 @@ def analyze_page(text: str, page: int = 1, *, min_chars: int = DEFAULT_MIN_CHARS
         lam_alef_bad_hits=integrity.lam_alef_bad_hits,
         lam_alef_good_hits=integrity.lam_alef_good_hits,
         lam_alef_suspicious=integrity.lam_alef_suspicious,
+        encoding_recovery_available=recovery.changed,
+        encoding_recovery_encoding=recovery.encoding if recovery.changed else "",
     )
 
     flags = result.flags
@@ -100,8 +106,10 @@ def analyze_page(text: str, page: int = 1, *, min_chars: int = DEFAULT_MIN_CHARS
         flags.append("low_arabic_letter_ratio")
     if result.replacement_control_chars:
         flags.append("replacement_or_control_characters")
-    if result.mojibake_signals:
+    if result.mojibake_signals or recovery.changed:
         flags.append("possible_mojibake_fragments")
+    if recovery.changed:
+        flags.append("encoding_recovery_candidate_available")
     if result.arabic_integrity_verdict in (
         "possible_mojibake", "possible_mojibake_or_reversal"
     ):
@@ -203,7 +211,8 @@ def inspect_pdf(path: str | Path, *, extractor: str = "pymupdf",
             "Heuristics can produce false positives and false negatives.",
             "A short page may be a cover, reference list, or figure page rather than a failed scan.",
             "No OCR is performed; image-only pages require a separately documented OCR workflow.",
-            "No automatic repair, source encoding recovery, or reversal is attempted.",
+            "Encoding recovery is a review-only CP1256-to-UTF-8 proposal for one observed corruption pattern; source text is never modified.",
+            "No automatic repair or reversal is attempted.",
             "The reversal score is a corpus-specific mojibake heuristic, not a general RTL detector.",
             "Lam-alef patterns are candidate indicators and require manual validation.",
             "No extraction-quality score establishes scientific validity or reuse permission.",
