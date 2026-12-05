@@ -159,6 +159,16 @@ def verify_article(doi: str, *, mailto: str | None = None,
         if result["status"] == "accept":
             result["status"] = "manual_review"
             result["reason"] = "Journal-level and article-level license signals conflict; manual review required."
+
+    # Metadata gaps trigger evidence discovery, never an automatic legal acceptance.
+    if result["status"] == "manual_review" and (article_url or pdf_path):
+        try:
+            from .license_evidence import inspect_missing_license
+            result["fallback_evidence"] = inspect_missing_license(
+                article_url=article_url, pdf_path=pdf_path
+            )
+        except Exception as exc:
+            result["fallback_evidence_error"] = str(exc)
     return result
 
 
