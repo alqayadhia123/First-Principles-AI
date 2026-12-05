@@ -96,6 +96,39 @@ PyMuPDF is installed by \`pip install -e ".[pdf]"\`. For extractor comparison,
 install pdfplumber separately. The comparison reports token-set Jaccard
 agreement and page-count differences; it is not a gold-standard accuracy score.
 
+
+## 4.1 Known Arabic CP1256 mojibake recovery proposal
+
+A user-provided text sample exposed a specific failure mode: Arabic UTF-8 bytes
+were decoded as CP1256, producing fragments such as `ظ…ظ‚ط¯ظ…ط©`. The
+`first_principles_ai.encoding_recovery.propose_cp1256_to_utf8()` function tests
+the strict inverse path (`text.encode("cp1256").decode("utf-8")`) and returns a
+candidate only when several independent fingerprints are present and their
+count falls after recovery.
+
+Example:
+
+```python
+from first_principles_ai.encoding_recovery import propose_cp1256_to_utf8
+
+proposal = propose_cp1256_to_utf8("ظ…ظ‚ط¯ظ…ط©: ظٹظ‡ط¯ظپ")
+print(proposal.candidate)  # "مقدمة: يهدف"
+print(proposal.automatic_approval)  # False
+```
+
+This is deliberately a narrow, review-only recovery path. It is not a general
+encoding detector, does not repair arbitrary mixed or partially corrupted text,
+and must not replace the original extraction. Compare the candidate against the
+PDF page image or a trusted source before accepting it. PDF quality reports
+include `encoding_recovery_available` and
+`encoding_recovery_candidate_available` when the candidate passes these
+heuristics; the report does not store or apply the repaired text.
+
+The regression tests cover the supplied corruption pattern, valid Arabic,
+Latin text, type validation, and PDF-page warning integration. A successful
+unit test demonstrates behavior on this known synthetic string, not accuracy
+across all Arabic PDFs.
+
 ## 5. Provenance fields to retain
 
 For each corpus item, retain:
