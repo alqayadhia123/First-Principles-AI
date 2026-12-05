@@ -130,7 +130,15 @@ class handler(BaseHTTPRequestHandler):
                     "page": report.page,
                     "chars": report.chars,
                     "arabic_letter_ratio": report.arabic_letter_ratio,
+                    "arabic_letters": report.arabic_letters,
+                    "arabic_base_letters": report.arabic_base_letters,
+                    "arabic_presentation_letters": report.arabic_presentation_letters,
+                    "presentation_chars": report.presentation_chars,
                     "presentation_ratio": report.presentation_ratio,
+                    "replacement_chars": report.replacement_chars,
+                    "control_chars": report.control_chars,
+                    "bidi_control_chars": report.bidi_control_chars,
+                    "replacement_control_chars": report.replacement_control_chars,
                     "mojibake_signals": report.mojibake_signals,
                     "spaced_letter_runs": report.spaced_letter_runs,
                     "glued_long_tokens": report.glued_long_tokens,
@@ -141,6 +149,10 @@ class handler(BaseHTTPRequestHandler):
                 })
         full_text = "\n".join(all_text)
         warnings = sorted({flag for page in pages for flag in page["flags"]})
+        warning_counts = {
+            flag: sum(page["flags"].count(flag) for page in pages)
+            for flag in warnings
+        }
         self._send(200, {
             "mode": "pdf",
             "filename": Path(filename).name[:180],
@@ -149,12 +161,17 @@ class handler(BaseHTTPRequestHandler):
             "total_chars": len(full_text),
             "pages": pages,
             "warnings": warnings,
+            "warning_counts": warning_counts,
+            "warning_types_count": len(warnings),
             "text_preview": full_text[:6000],
             "limitations": [
                 "المؤشرات استدلالية وليست تسميات حقيقة أرضية مؤكدة.",
                 "لا ينفذ هذا المسار OCR للصفحات المصورة.",
                 "لا يصلح النص تلقائياً ولا يحسم حقوق إعادة الاستخدام.",
                 "التحليل مؤقت ولا يحفظ الملف أو محتواه في قاعدة بيانات.",
+                "نسبة العربية = الحروف العربية الأساسية وأشكال العرض ÷ جميع المحارف الأبجدية.",
+                "نسبة أشكال العرض = حروف Presentation Forms ÷ جميع الحروف العربية؛ النسب محصورة بين 0 و100%.",
+                "محارف الاستبدال ومحارف التحكم وعلامات اتجاه النص تُعرض كفئات منفصلة؛ وقد تكون بعض علامات الاتجاه مشروعة في سياق RTL.",
             ],
         })
 
