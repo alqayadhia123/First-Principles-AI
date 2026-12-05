@@ -7,6 +7,7 @@ from first_principles_ai.research_db import (
     accept_document,
     apply_holm,
     connect_database,
+    add_experiment_run,
     initialize_database,
     register_pdf,
     store_paired_comparison,
@@ -71,14 +72,26 @@ def test_unknown_license_cannot_be_accepted_even_after_review(tmp_path):
 
 def test_ndcg_constraint_rejects_values_above_one(tmp_path):
     _, con = _database(tmp_path)
-    with pytest.raises(sqlite3.IntegrityError):
+    pdf = tmp_path / "metrics.pdf"
+    pdf.write_bytes(b"%PDF-1.4\\n")
+    doc_id = register_pdf(con, pdf)
+    query = con.execute(
+        "INSERT INTO query_item(doc_id,text,split,status,max_shared_ngram) VALUES (?,?,?,?,?)",
+        (doc_id, "سؤال تجريبي", "dev", "approved", 1),
+    )
+    exp_id = con.execute(
+        "SELECT exp_id FROM experiment WHERE name='E1_reversal_gradient'"
+    ).fetchone()["exp_id"]
+    run_id = add_experiment_run(
+        con, exp_id=exp_id, condition_id="C0", repair_id="R0",
+        chunker_id="K1", retriever_id="BM25_OWN", seed=42, k=5,
+        split="dev", git_commit="a" * 40, environment={"python":"3.11"},
+    )
+    with pytest.raises(sqlite3.IntegrityError, match="CHECK constraint"):
         con.execute(
-            """INSERT INTO run_query_result
-               (run_id,query_id,hit,recall,mrr,ndcg)
-               VALUES (1,1,1,1,1,1.01)"""
+            "INSERT INTO run_query_result(run_id,query_id,hit,recall,mrr,ndcg) VALUES (?,?,?,?,?,?)",
+            (run_id, query.lastrowid, 1.0, 1.0, 1.0, 1.01),
         )
-
-
 def test_paired_statistics_upsert_and_holm_family(tmp_path):
     _, con = _database(tmp_path)
     exp_id = con.execute(
