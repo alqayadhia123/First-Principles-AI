@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "First Principles AI — مختبر البحث",
+  title: "First Principles AI — Research Lab",
   description:
-    "منصة بحثية قابلة للتفسير لفحص جودة استخراج النص العربي من PDF وتجربة تقطيع المستندات.",
+    "Bilingual research workspace for Arabic PDF diagnostics, structure-aware chunking, BM25 retrieval evaluation, and reproducible experiment summaries.",
   applicationName: "First Principles AI",
   robots: { index: true, follow: true },
 };
