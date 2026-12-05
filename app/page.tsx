@@ -79,7 +79,7 @@ const copy = {
     heuristic: "مؤشرات استدلالية وليست حقيقة مرجعية.", binaryQrels: "أحكام الصلة ثنائية ومن إدخال المستخدم.",
     noCI: "لا توجد فواصل ثقة أو اختبارات دلالة إحصائية.", noBenchmark: "لا تتضمن المنصة مجموعة benchmark معتمدة.",
     noDense: "Dense وHybrid غير متاحين في هذا الإصدار.", stateless: "لا يحفظ خادم الاسترجاع محتوى الطلب.",
-    download: "تنزيل", remove: "حذف", language: "اللغة"
+    download: "تنزيل", remove: "حذف", language: "اللغة", macro: "متوسط كلي", meanReciprocalRank: "متوسط الرتبة العكسية", normalizedDcg: "الربح التراكمي المخصوم المعياري"
   },
   en: {
     workspace: "Workspace", dashboard: "Lab overview", pdf: "PDF diagnostics", chunk: "Chunking lab",
@@ -136,7 +136,7 @@ const copy = {
     heuristic: "Heuristic signals, not ground truth.", binaryQrels: "Binary relevance judgments supplied by the user.",
     noCI: "No confidence intervals or statistical significance tests.", noBenchmark: "No curated benchmark corpus is bundled.",
     noDense: "Dense and hybrid retrieval are not available in this release.", stateless: "The retrieval server does not retain request content.",
-    download: "Download", remove: "Delete", language: "Language"
+    download: "Download", remove: "Delete", language: "Language", macro: "Macro average", meanReciprocalRank: "Mean reciprocal rank", normalizedDcg: "Normalized discounted cumulative gain"
   }
 } as const;
 
@@ -170,7 +170,7 @@ const demoQueries = [
   { id: "q-03", text: "خوارزمية BM25 وطول المستند", relevant_ids: ["doc-02"] }
 ];
 
-function formatRatio(value: number) {
+function translateApiText(value: string, locale: Locale) {\n  const translations: Record<string, { ar: string; en: string }> = {\n    "المؤشرات استدلالية وليست تسميات حقيقة أرضية مؤكدة.": { ar: "المؤشرات استدلالية وليست تسميات حقيقة أرضية مؤكدة.", en: "All diagnostic signals are heuristic candidates, not confirmed ground-truth labels." },\n    "لا ينفذ هذا المسار OCR للصفحات المصورة.": { ar: "لا ينفذ هذا المسار OCR للصفحات المصورة.", en: "This workflow does not run OCR on scanned pages." },\n    "لا يصلح النص تلقائياً ولا يحسم حقوق إعادة الاستخدام.": { ar: "لا يصلح النص تلقائياً ولا يحسم حقوق إعادة الاستخدام.", en: "Text is not automatically repaired, and reuse rights are not adjudicated." },\n    "التحليل مؤقت ولا يحفظ الملف أو محتواه في قاعدة بيانات.": { ar: "التحليل مؤقت ولا يحفظ الملف أو محتواه في قاعدة بيانات.", en: "Processing is temporary; the file and its content are not stored in a database." },\n    "نسبة العربية = الحروف العربية الأساسية وأشكال العرض ÷ جميع المحارف الأبجدية.": { ar: "نسبة العربية = الحروف العربية الأساسية وأشكال العرض ÷ جميع المحارف الأبجدية.", en: "Arabic ratio = base Arabic letters and presentation forms divided by all alphabetic characters." },\n    "نسبة أشكال العرض = حروف Presentation Forms ÷ جميع الحروف العربية؛ النسب محصورة بين 0 و100%.": { ar: "نسبة أشكال العرض = حروف Presentation Forms ÷ جميع الحروف العربية؛ النسب محصورة بين 0 و100%.", en: "Presentation-form ratio = presentation-form letters divided by all Arabic letters; ratios are bounded from 0 to 100%." },\n    "محارف الاستبدال ومحارف التحكم وعلامات اتجاه النص تُعرض كفئات منفصلة؛ وقد تكون بعض علامات الاتجاه مشروعة في سياق RTL.": { ar: "محارف الاستبدال ومحارف التحكم وعلامات اتجاه النص تُعرض كفئات منفصلة؛ وقد تكون بعض علامات الاتجاه مشروعة في سياق RTL.", en: "Replacement characters, control characters, and bidi marks are reported separately; some bidi marks may be legitimate in RTL context." },\n    "المخرجات ناتجة عن محرك التقطيع الحالي؛ راجع حدود المقاطع قبل استخدامها بحثياً.": { ar: "المخرجات ناتجة عن محرك التقطيع الحالي؛ راجع حدود المقاطع قبل استخدامها بحثياً.", en: "Output comes from the current chunking engine; review chunk boundaries before research use." },\n    "Lexical BM25 only; dense and hybrid retrieval are not implemented in this release.": { ar: "BM25 المعجمي فقط؛ الاسترجاع الكثيف والهجين غير منفذين في هذا الإصدار.", en: "Lexical BM25 only; dense and hybrid retrieval are not implemented in this release." },\n    "Binary qrels supplied by the user; relevance judgments are not independently verified.": { ar: "أحكام صلة ثنائية يقدمها المستخدم، ولم تُتحقق المنصة منها بشكل مستقل.", en: "Binary qrels supplied by the user; relevance judgments are not independently verified." },\n    "Macro-averaged metrics over the submitted queries; no confidence intervals or significance tests.": { ar: "المقاييس متوسطات كلية عبر الاستعلامات المقدمة؛ لا توجد فواصل ثقة أو اختبارات دلالة.", en: "Macro-averaged metrics over submitted queries; no confidence intervals or significance tests." },\n    "No benchmark corpus is bundled and no scientific performance claim is implied.": { ar: "لا تتضمن المنصة مجموعة benchmark معتمدة ولا تدعي أداءً علمياً.", en: "No benchmark corpus is bundled and no scientific performance claim is implied." },\n    "This endpoint is stateless; request content is not retained.": { ar: "واجهة API عديمة الحالة ولا تحتفظ بمحتوى الطلب.", en: "This endpoint is stateless; request content is not retained." }\n  };\n  return translations[value]?.[locale] || value;\n}\n\nfunction formatRatio(value: number) {
   if (!Number.isFinite(value) || value < 0 || value > 1) return "—";
   return (value * 100).toFixed(1) + "%";
 }
@@ -388,7 +388,7 @@ export default function Home() {
                   <div className="panel page-table-panel"><div className="table-heading"><h3>{t("pageDetails")}</h3><span>Page-level diagnostics</span></div><div className="table-scroll"><table><thead><tr><th>{t("page")}</th><th>{t("chars")}</th><th>{t("arabicRatio")}</th><th>{t("forms")}</th><th>{t("replacement")}</th><th>{t("controls")}</th><th>{t("bidi")}</th><th>{t("encoding")}</th><th>{t("status")}</th></tr></thead><tbody>{pdfResult.pages.map((page) => <tr key={page.page}><td>{t("page")} {page.page}</td><td>{pretty(page.chars, locale)}</td><td>{formatRatio(page.arabic_letter_ratio)}</td><td>{formatRatio(page.presentation_ratio)}</td><td>{page.replacement_chars}</td><td>{page.control_chars}</td><td>{page.bidi_control_chars}</td><td>{page.mojibake_signals}</td><td><span className={page.status === "warn" ? "table-status warn" : "table-status ok"}>{page.status === "warn" ? t("review") : t("prelimOk")}</span></td></tr>)}</tbody></table></div></div>
                   <div className="results-bottom">
                     <div className="panel"><div className="table-heading"><h3>{t("found")}</h3><span>{pdfResult.warnings.length} {t("types")}</span></div>{pdfResult.warnings.length ? <ul className="warning-list">{pdfResult.warnings.map((flag) => <li key={flag}><span>!</span>{flagLabels[flag]?.[locale] || flag}<small> · {pdfResult.warning_counts[flag] ?? 0}</small></li>)}</ul> : <p className="empty-state">{t("noFlags")}</p>}</div>
-                    <div className="panel"><div className="table-heading"><h3>{t("limitations")}</h3><span>{t("readCarefully")}</span></div><ul className="limitations">{pdfResult.limitations.map((item) => <li key={item}>{item}</li>)}</ul></div>
+                    <div className="panel"><div className="table-heading"><h3>{t("limitations")}</h3><span>{t("readCarefully")}</span></div><ul className="limitations">{pdfResult.limitations.map((item) => <li key={item}>{translateApiText(item, locale)}</li>)}</ul></div>
                   </div>
                   <div className="panel preview-panel"><div className="table-heading"><h3>{t("preview")}</h3><span>{t("firstChars")}</span></div><pre dir="auto">{pdfResult.text_preview || t("noText")}</pre></div>
                 </section>
@@ -406,7 +406,7 @@ export default function Home() {
                 <span>{pretty(chunkText.length, locale)} / 100,000 {t("charsCount")}</span>
                 <button className="primary-button compact" type="button" disabled={busy || !chunkText.trim()} onClick={runChunking}>{busy ? t("chunking") : t("runChunk")} <span>←</span></button>
               </div>
-              {chunkResult && <div className="chunk-output"><div className="result-heading"><strong>{t("chunkResult")}</strong><span>{chunkResult.chunk_count} {t("chunkCount")} · {chunkResult.method === "structure-aware" ? t("structureAware") : chunkResult.method}</span></div>{chunkResult.chunks.map((chunk) => <article className="chunk-card" key={chunk.index}><div className="chunk-card-top"><b>CHUNK {String(chunk.index + 1).padStart(2, "0")}</b><span>{chunk.kind} · {chunk.start_char}–{chunk.end_char}</span></div>{chunk.section_path.length > 0 && <small className="section-path">{chunk.section_path.join(" / ")}</small>}<p>{chunk.text}</p></article>)}<p className="method-note">{chunkResult.notice}</p></div>}
+              {chunkResult && <div className="chunk-output"><div className="result-heading"><strong>{t("chunkResult")}</strong><span>{chunkResult.chunk_count} {t("chunkCount")} · {chunkResult.method === "structure-aware" ? t("structureAware") : chunkResult.method}</span></div>{chunkResult.chunks.map((chunk) => <article className="chunk-card" key={chunk.index}><div className="chunk-card-top"><b>CHUNK {String(chunk.index + 1).padStart(2, "0")}</b><span>{chunk.kind} · {chunk.start_char}–{chunk.end_char}</span></div>{chunk.section_path.length > 0 && <small className="section-path">{chunk.section_path.join(" / ")}</small>}<p>{chunk.text}</p></article>)}<p className="method-note">{translateApiText(chunkResult.notice, locale)}</p></div>}
             </section>
           )}
 
@@ -425,9 +425,9 @@ export default function Home() {
                 <div className="result-heading"><strong>{t("resultMetrics")} · {retrievalResult.retriever}</strong><span>{retrievalResult.metrics.document_count} {t("documents")} · {retrievalResult.metrics.query_count} {t("queries")}</span></div>
                 {demoMode && <div className="demo-warning">{t("demoWarning")}</div>}
                 <div className="metric-grid retrieval-metrics">
-                  <div className="metric-card"><small>{t("recall")}</small><strong>{(retrievalResult.metrics.recall_at_k * 100).toFixed(1)}%</strong><span>Macro average</span></div>
-                  <div className="metric-card"><small>{t("mrr")}</small><strong>{retrievalResult.metrics.mrr.toFixed(3)}</strong><span>Mean reciprocal rank</span></div>
-                  <div className="metric-card"><small>{t("ndcg")}</small><strong>{retrievalResult.metrics.ndcg_at_k.toFixed(3)}</strong><span>Normalized DCG</span></div>
+                  <div className="metric-card"><small>{t("recall")}</small><strong>{(retrievalResult.metrics.recall_at_k * 100).toFixed(1)}%</strong><span>{t("macro")}</span></div>
+                  <div className="metric-card"><small>{t("mrr")}</small><strong>{retrievalResult.metrics.mrr.toFixed(3)}</strong><span>{t("meanReciprocalRank")}</span></div>
+                  <div className="metric-card"><small>{t("ndcg")}</small><strong>{retrievalResult.metrics.ndcg_at_k.toFixed(3)}</strong><span>{t("normalizedDcg")}</span></div>
                   <div className="metric-card"><small>k</small><strong>{retrievalResult.metrics.k}</strong><span>Evaluation cutoff</span></div>
                 </div>
                 <div className="panel query-results"><div className="table-heading"><h3>{t("queryResults")}</h3><span>{t("rankedDocs")}</span></div>
@@ -437,7 +437,7 @@ export default function Home() {
                     <ol className="ranked-list">{query.ranked.map((doc, index) => <li key={doc.id}><b>#{index + 1} · {doc.id}</b><span>{doc.score.toFixed(5)}</span><p>{doc.snippet}</p></li>)}</ol>
                   </article>)}
                 </div>
-                <div className="panel evaluation-limitations"><div className="table-heading"><h3>{t("evalLimitations")}</h3><span>RESEARCH INTEGRITY</span></div><ul className="limitations">{retrievalResult.limitations.map((item) => <li key={item}>{item}</li>)}</ul></div>
+                <div className="panel evaluation-limitations"><div className="table-heading"><h3>{t("evalLimitations")}</h3><span>RESEARCH INTEGRITY</span></div><ul className="limitations">{retrievalResult.limitations.map((item) => <li key={item}>{translateApiText(item, locale)}</li>)}</ul></div>
                 <div className="save-experiment-row"><input value={experimentName} onChange={(event) => setExperimentName(event.target.value)} placeholder={t("experimentNamePlaceholder")} aria-label={t("experimentName")} /><button className="primary-button compact" type="button" onClick={saveExperiment}>{t("saveExperiment")}</button></div>
                 {savedMessage && <p className="saved-message">✓ {t("saved")}</p>}
                 <p className="local-note">{t("localLog")}</p>
