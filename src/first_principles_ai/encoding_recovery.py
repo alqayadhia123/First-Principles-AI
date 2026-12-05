@@ -37,9 +37,8 @@ def propose_cp1256_to_utf8(text: str) -> RecoveryProposal:
                                 "no_strict_decode_candidate")
     candidate_signals = _hits(candidate)
     # Require multiple independent fingerprints and a reduction after recovery.
-    original_arabic = sum("\u0600" <= char <= "\u06ff" for char in text)
-    candidate_arabic = sum("\u0600" <= char <= "\u06ff" for char in candidate)
-    supported = signals >= 3 and candidate_signals < signals and candidate_arabic >= original_arabic
+    has_arabic = any("\u0600" <= char <= "\u06ff" for char in candidate)
+    supported = signals >= 3 and candidate_signals < signals and has_arabic
     return RecoveryProposal(
         candidate if supported else None,
         bool(supported and candidate != text),
