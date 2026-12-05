@@ -48,10 +48,10 @@ INSERT OR IGNORE INTO retriever_config VALUES
 ('E5_SMALL','dense','intfloat/multilingual-e5-small','query: ','passage: ','{}',0),
 ('HYBRID_RRF','hybrid',NULL,NULL,NULL,'{"fusion":"rrf","rrf_k":60}',0);
 
-INSERT OR IGNORE INTO experiment(name,description,status) VALUES
-('E1_reversal_gradient','Compare retrieval under C0-C3 corruption conditions using paired query-level metrics.','planned'),
-('E2_defect_family','Compare distinct Arabic extraction defect families; run only when validated corruption generators exist.','planned'),
-('E3_repair_recovery','Measure repair recovery against C0/R0 with explicit no-gap handling.','planned');
+INSERT OR IGNORE INTO experiment(name,hyp_id,description,status) VALUES
+('E1_reversal_gradient','H1','Compare retrieval under C0-C3 corruption conditions using paired query-level metrics.','planned'),
+('E2_defect_family','H1','Compare distinct Arabic extraction defect families; run only when validated corruption generators exist.','planned'),
+('E3_repair_recovery','H2','Measure repair recovery against C0/R0 with explicit no-gap handling.','planned');
 
 INSERT OR IGNORE INTO annotator(code,role,training_done) VALUES
 ('A1','author',0),('J1','judge',0),('J2','judge',0),('ADJ','adjudicator',0);
