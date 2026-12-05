@@ -27,6 +27,8 @@ def test_initialize_is_idempotent_and_seeds_known_registries(tmp_path):
         assert con.execute("SELECT COUNT(*) FROM license_policy").fetchone()[0] >= 9
         assert con.execute("SELECT COUNT(*) FROM corruption_condition").fetchone()[0] == 6
         assert con.execute("SELECT COUNT(*) FROM repair_config").fetchone()[0] == 3
+        assert con.execute("SELECT defect_code FROM corruption_condition WHERE cond_id='C1'").fetchone()[0] == "CHARACTER_REVERSAL"
+        assert con.execute("SELECT defect_code FROM corruption_condition WHERE cond_id='C4'").fetchone()[0] == "WORD_ORDER_SHUFFLE"
 
 
 def test_provenance_json_never_auto_approves_a_document(tmp_path):
