@@ -218,7 +218,7 @@ def ingest_pdf(
         output_dir.mkdir(parents=True, exist_ok=True)
         raw_file = output_dir / f"{doc_id}-{digest[:12]}.txt"
         raw_file.write_text(
-            "\\n\\n".join(pages), encoding="utf-8"
+            "\n\n".join(pages), encoding="utf-8"
         )
         raw_path = str(raw_file.resolve())
 
