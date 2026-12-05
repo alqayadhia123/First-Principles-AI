@@ -138,6 +138,35 @@ CREATE TABLE IF NOT EXISTS qrel (
   CHECK (line_end>=line_start)
 );
 
+CREATE TABLE IF NOT EXISTS repair_config (
+  repair_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  steps TEXT NOT NULL,
+  automatic_approval INTEGER NOT NULL DEFAULT 0 CHECK (automatic_approval IN (0,1))
+);
+
+CREATE TABLE IF NOT EXISTS chunker_config (
+  chunker_id TEXT PRIMARY KEY,
+  family TEXT NOT NULL CHECK (family IN ('fixed','recursive','sentence','structure','semantic')),
+  max_chars INTEGER CHECK (max_chars IS NULL OR max_chars>0),
+  overlap_units INTEGER NOT NULL DEFAULT 0 CHECK (overlap_units>=0),
+  min_chars INTEGER CHECK (min_chars IS NULL OR min_chars>=0),
+  uses_headings INTEGER NOT NULL DEFAULT 0 CHECK (uses_headings IN (0,1)),
+  title_chain_prefix INTEGER NOT NULL DEFAULT 0 CHECK (title_chain_prefix IN (0,1)),
+  is_baseline INTEGER NOT NULL DEFAULT 0 CHECK (is_baseline IN (0,1)),
+  notes TEXT
+);
+
+CREATE TABLE IF NOT EXISTS retriever_config (
+  retriever_id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('bm25','dense','hybrid')),
+  model_name TEXT,
+  query_prefix TEXT,
+  passage_prefix TEXT,
+  params_json TEXT NOT NULL DEFAULT '{}',
+  from_scratch INTEGER NOT NULL DEFAULT 0 CHECK (from_scratch IN (0,1))
+);
+
 CREATE TABLE IF NOT EXISTS experiment_run (
   run_id INTEGER PRIMARY KEY,
   exp_id INTEGER NOT NULL REFERENCES experiment(exp_id),
