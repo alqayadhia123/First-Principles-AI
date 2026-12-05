@@ -18,9 +18,17 @@ from .arabic_text import analyze as analyze_arabic_text
 from .encoding_recovery import propose_cp1256_to_utf8
 
 ARABIC_BLOCK = re.compile(r"[\u0600-\u06FF]")
-ARABIC_LETTER = re.compile(r"[\u0621-\u064A\u066E-\u06D3\u06FA-\u06FC\u0750-\u077F]")
+ARABIC_BASE_LETTER = re.compile(r"[\u0621-\u064A\u066E-\u06D3\u06FA-\u06FC\u0750-\u077F\u08A0-\u08C9]")
 PRESENTATION = re.compile(r"[\uFB50-\uFDFF\uFE70-\uFEFF]")
-REPLACEMENT_OR_CONTROL = re.compile(r"[\uFFFD\x00-\x08\x0B\x0C\x0E-\x1F]")
+REPLACEMENT = re.compile(r"\uFFFD")
+CONTROL = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]")
+BIDI_CONTROL = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
+
+
+def _letter_count(pattern: re.Pattern[str], text: str) -> int:
+    return sum(char.isalpha() for char in pattern.findall(text))
+
+
 TASHKEEL_AT_LINE_START = re.compile(r"(?m)^\s*[\u064B-\u065F\u0670]")
 LONG_ARABIC_TOKEN = re.compile(r"[\u0621-\u064A\u066E-\u06D3]{25,}")
 SPACED_LETTERS = re.compile(r"(?<!\S)(?:[\u0621-\u064A]\s+){4,}[\u0621-\u064A](?!\S)")
@@ -36,7 +44,12 @@ class PageQuality:
     chars: int
     alphabetic_chars: int
     arabic_letters: int
+    arabic_base_letters: int
+    arabic_presentation_letters: int
     arabic_letter_ratio: float
+    replacement_chars: int
+    control_chars: int
+    bidi_control_chars: int
     replacement_control_chars: int
     presentation_chars: int
     presentation_ratio: float
@@ -69,11 +82,16 @@ def analyze_page(text: str, page: int = 1, *, min_chars: int = DEFAULT_MIN_CHARS
         raise ValueError("invalid page-quality thresholds")
 
     alphabetic = sum(char.isalpha() for char in text)
-    arabic_letters = len(ARABIC_LETTER.findall(text))
+    arabic_base_letters = _letter_count(ARABIC_BASE_LETTER, text)
+    presentation_count = _letter_count(PRESENTATION, text)
+    # Presentation-form letters are Arabic letters too. Using only U+0600–U+06FF
+    # as the denominator previously yielded impossible ratios above 100%.
+    arabic_letters = arabic_base_letters + presentation_count
     ratio = arabic_letters / max(alphabetic, 1)
-    arabic_count = len(ARABIC_BLOCK.findall(text))
-    presentation_count = len(PRESENTATION.findall(text))
-    presentation_ratio = presentation_count / max(arabic_count, 1)
+    presentation_ratio = presentation_count / max(arabic_letters, 1)
+    replacement_count = len(REPLACEMENT.findall(text))
+    control_count = len(CONTROL.findall(text))
+    bidi_control_count = len(BIDI_CONTROL.findall(text))
     lines = [line.strip() for line in text.splitlines() if len(line.strip()) >= 12]
     duplicate_ratio = (1 - len(set(lines)) / len(lines)) if lines else 0.0
 
@@ -81,8 +99,14 @@ def analyze_page(text: str, page: int = 1, *, min_chars: int = DEFAULT_MIN_CHARS
     recovery = propose_cp1256_to_utf8(text)
     result = PageQuality(
         page=page, chars=len(text), alphabetic_chars=alphabetic,
-        arabic_letters=arabic_letters, arabic_letter_ratio=round(ratio, 4),
-        replacement_control_chars=len(REPLACEMENT_OR_CONTROL.findall(text)),
+        arabic_letters=arabic_letters,
+        arabic_base_letters=arabic_base_letters,
+        arabic_presentation_letters=presentation_count,
+        arabic_letter_ratio=round(min(max(ratio, 0.0), 1.0), 4),
+        replacement_chars=replacement_count,
+        control_chars=control_count,
+        bidi_control_chars=bidi_control_count,
+        replacement_control_chars=replacement_count + control_count,
         presentation_chars=presentation_count,
         presentation_ratio=round(presentation_ratio, 4),
         mojibake_signals=_arabic_mojibake_signals(text) + integrity.forward_mojibake_hits + (recovery.signals if recovery.changed else 0),
@@ -106,6 +130,12 @@ def analyze_page(text: str, page: int = 1, *, min_chars: int = DEFAULT_MIN_CHARS
         flags.append("low_arabic_letter_ratio")
     if result.replacement_control_chars:
         flags.append("replacement_or_control_characters")
+    if result.replacement_chars:
+        flags.append("unicode_replacement_character")
+    if result.control_chars:
+        flags.append("disallowed_control_characters")
+    if result.bidi_control_chars:
+        flags.append("bidi_format_controls_review")
     if result.mojibake_signals or recovery.changed:
         flags.append("possible_mojibake_fragments")
     if recovery.changed:
