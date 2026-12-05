@@ -52,3 +52,46 @@ INSERT OR IGNORE INTO experiment(name,description,status) VALUES
 ('E1_reversal_gradient','Compare retrieval under C0-C3 corruption conditions using paired query-level metrics.','planned'),
 ('E2_defect_family','Compare distinct Arabic extraction defect families; run only when validated corruption generators exist.','planned'),
 ('E3_repair_recovery','Measure repair recovery against C0/R0 with explicit no-gap handling.','planned');
+
+INSERT OR IGNORE INTO annotator(code,role,training_done) VALUES
+('A1','author',0),('J1','judge',0),('J2','judge',0),('ADJ','adjudicator',0);
+
+INSERT OR IGNORE INTO research_question(rq_id,text_ar,is_optional) VALUES
+('RQ1','أثر عيوب استخراج النص العربي على جودة الاسترجاع في أنظمة RAG',0),
+('RQ2','مدى استعادة جودة الاسترجاع بعد معالجة العيوب الموثقة',0),
+('RQ3','مقارنة التقطيع البنيوي بخطوط الأساس الثابتة والتكرارية',0),
+('RQ4','أثر توجيه الأدوات بناءً على جودة الاستخراج',1);
+
+INSERT OR IGNORE INTO hypothesis(hyp_id,rq_id,text_ar,rejection_rule,outcome) VALUES
+('H1','RQ1','تؤدي زيادة شدة بعض عيوب الاستخراج إلى تراجع قابل للقياس في الاسترجاع','يُرفض الدعم إذا شمل CI للفرق الصفر بعد تصحيح Holm','untested'),
+('H2','RQ2','يستعيد الإصلاح المعتمد بشريًا جزءًا من فجوة الأداء','يُرفض الدعم إذا كان الحد الأعلى لفاصل الثقة دون عتبة الاستعادة المسجلة مسبقًا','untested'),
+('H3','RQ3','يحقق التقطيع البنيوي تحسنًا في مقياس الاسترجاع دون زيادة غير مقبولة في التكلفة','يُرفض الدعم إذا لم يتحقق معيار التحسن/التكلفة المسجل مسبقًا','untested');
+
+INSERT OR IGNORE INTO research_gap(text_ar,addressed_by) VALUES
+('نقص التقييم القابل لإعادة الإنتاج لأثر عيوب استخراج PDF العربية على الاسترجاع','corruption_condition + experiment_run + run_query_result'),
+('الحاجة إلى فصل قرار الترخيص عن جودة الاستخراج','license_evidence + page_quality'),
+('الحاجة إلى ربط أخطاء الكواشف بأحكام بشرية','detector_validation');
+
+INSERT OR IGNORE INTO field_problem(stakeholder,problem_ar,component) VALUES
+('أمين مكتبة','صعوبة البحث الدقيق داخل أرشيف PDF العربي','extraction + retrieval'),
+('مشرف أكاديمي','غياب تفسير قابل للتدقيق لأسباب فشل الاسترجاع','page diagnostics + provenance');
+
+INSERT OR IGNORE INTO threat(kind,text_ar,mitigation_ar) VALUES
+('internal','تسرب عبارات الأدلة إلى نصوص الأسئلة','تدقيق lexical overlap ومراجعة qrels يدويًا'),
+('construct','التشويه الاصطناعي قد لا يمثل أخطاء الاستخراج الطبيعية','قياس عيوب طبيعية ومقارنة النتائج على صفحات مرجعية'),
+('external','اختلاف مجموعات PDF والناشرين والتخصصات','توثيق العينة وحدود التعميم'),
+('conclusion','صغر العينة وتعدد المقارنات','paired bootstrap وpaired permutation وHolm وCI');
+
+INSERT OR IGNORE INTO task(week_start,week_end,title_ar,deliverable,status) VALUES
+(1,2,'تثبيت البروتوكول والتعاريف','protocol + operational definitions','done'),
+(3,4,'جمع الوثائق والتحقق من الترخيص','documents + license evidence','todo'),
+(5,6,'بناء النص المرجعي وتقييم الاستخراج','ground truth + page quality','todo'),
+(7,9,'إعداد الأسئلة والتحكيم','approved queries + qrels','todo'),
+(10,11,'تنفيذ التجارب','reproducible experiment runs','todo'),
+(12,13,'التحليل الإحصائي','paired tests + corrected comparisons','todo'),
+(14,16,'كتابة التقرير والمراجعة','paper + audit package','todo');
+
+INSERT OR IGNORE INTO reference_item(title,venue,identifier,used_for,verified_against_source) VALUES
+('RAG Evaluation Survey','arXiv','2405.07437','مقاييس تقييم RAG',0),
+('OCR Cascading Impact on RAG','arXiv','2412.02592','تأثير أخطاء الاستخراج',0),
+('Optimizing RAG for Arabic','arXiv','2506.06339','استرجاع النص العربي',0);
