@@ -47,7 +47,7 @@ def test_metrics_have_correct_denominators():
     assert hit_rate_at_k(relevance, 2) == 1.0
     assert recall_at_k(relevance, 2, 2) == 0.5
     assert ndcg_at_k([0, 1], 2, 2) == pytest.approx(
-        (1 / 2) / (1 + 1 / 1.5849625007))
+        (1 / 1.5849625007) / (1 + 1 / 1.5849625007))
 
 def test_statistical_helpers_and_holm():
     with pytest.raises(ValueError):
