@@ -4,7 +4,7 @@ from first_principles_ai.arabic_text import analyze, clean_text, fix_text, scan_
 
 
 def test_clean_text_removes_diacritics_tatweel_and_bidi():
-    assert clean_text("مُـرْحَبًا\\u200f") == "مرحبا"
+    assert clean_text("مُـرْحَبًا\u200f") == "مرحبا"
 
 
 def test_nfkc_normalizes_presentation_forms():
@@ -26,12 +26,11 @@ def test_analyze_reports_common_mojibake_pattern():
 
 
 def test_fix_text_does_not_reverse_words_or_lines():
-    original = "مرحبا بالعالم\\nهذا اختبار"
+    original = "مرحبا بالعالم\nهذا اختبار"
     assert fix_text(original) == original
 
 
 def test_scan_pdf_missing_dependency_has_actionable_error(monkeypatch):
-    # Exercise the public contract without requiring PyMuPDF in the test environment.
     import builtins
     original_import = builtins.__import__
 
@@ -43,3 +42,12 @@ def test_scan_pdf_missing_dependency_has_actionable_error(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", blocked)
     with pytest.raises(RuntimeError, match="PyMuPDF"):
         scan_pdf("missing.pdf")
+
+
+def test_chunker_arabic_normalization_is_opt_in():
+    from first_principles_ai.chunking import chunk_document
+    source = "مُـرْحَبًا بالعالم."
+    preserved = chunk_document(source, normalize_arabic=False, overlap_units=0, min_chars=0)
+    normalized = chunk_document(source, normalize_arabic=True, overlap_units=0, min_chars=0)
+    assert preserved[0].text == source
+    assert normalized[0].text == "مرحبا بالعالم."
