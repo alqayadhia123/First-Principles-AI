@@ -8,12 +8,12 @@ collection, and a human reuse decision. No page/PDF string match is a legal conc
 
 ## 2. Evidence discovery
 
-`first_principles_ai.license_evidence` inspects:
+\`first_principles_ai.license_evidence\` inspects:
 
 - Article landing page HTML (bounded to 2 MiB, HTTP(S) only).
 - Explicit Creative Commons license URLs and anchor links.
 - Textual CC labels, including restrictive variants (NC/ND).
-- A small Arabic phrase detector that deliberately returns `unclear` rather than
+- A small Arabic phrase detector that deliberately returns \`unclear\` rather than
   guessing a specific license.
 - A local PDF's first three pages and final page, with SHA-256 and page locations.
 
@@ -26,9 +26,9 @@ as warnings, not silently interpreted as absence of a license.
 
 | Evidence | Required action |
 |---|---|
-| Explicit article-level CC BY/CC BY-SA/CC0 URL in page/PDF | `manual_review`: confirm exact article, version, scope, date, and third-party exclusions |
+| Explicit article-level CC BY/CC BY-SA/CC0 URL in page/PDF | \`manual_review\`: confirm exact article, version, scope, date, and third-party exclusions |
 | CC BY-NC / CC BY-ND or other restrictive term | Do not place in the redistributable allowlist; review intended use separately |
-| Generic “Creative Commons” mention without exact license | `manual_review`; insufficient to identify permissions |
+| Generic “Creative Commons” mention without exact license | \`manual_review\`; insufficient to identify permissions |
 | Journal-wide policy explicitly covering all articles | Keep as journal-policy evidence tier; verify policy date and article applicability manually |
 | Open access badge only, or no evidence | Not accepted; contact publisher or exclude |
 
@@ -37,50 +37,64 @@ snapshot or archived copy, exact policy wording, URL, and retrieval timestamp.
 If a license is absent, request written confirmation for the specific article
 and ask the publisher to correct Crossref metadata.
 
-## 3. CLI
+## 3. License evidence CLI
 
-```bash
-python -m first_principles_ai.license_evidence \
-  --article-url https://publisher.example/article \
-  --pdf corpus/article.pdf \
+\`\`\`bash
+python -m first_principles_ai.license_evidence \\
+  --article-url https://publisher.example/article \\
+  --pdf corpus/article.pdf \\
   --out results/article-license-evidence.json
-```
+\`\`\`
 
-Install optional PDF support with `pip install -e ".[pdf]" `. The module never
+Install optional PDF support with \`pip install -e ".[pdf]"\`. The module never
 downloads the PDF automatically; supply a local file obtained from a source you
 are authorized to access.
 
-## 4. Arabic PDF extraction quality
+## 4. Arabic PDF extraction quality and integrity
 
-`first_principles_ai.pdf_quality` produces page-level flags for:
+\`first_principles_ai.pdf_quality\` produces page-level diagnostic flags for:
 
 - Very low extracted text volume (possible scan, sparse cover, or figure page).
 - Low Arabic-letter ratio.
 - Unicode replacement/control characters.
 - Arabic Presentation Forms.
-- Heuristic mojibake fragments.
+- Heuristic mojibake fragments and known corrupted Arabic-token patterns.
 - Arabic letters separated by spaces.
 - Unusually long Arabic tokens (possible word-joining/extraction defect).
 - Diacritics at line starts and duplicate-line ratio.
+- Corpus-specific possible reversal/mojibake indicators and a heuristic score.
+- Candidate lam-alef ordering patterns, recorded as a warning for human review.
 
-All signals are heuristics. In particular, Latin fragments may be legitimate
-references, URLs, identifiers, and bibliographies; presentation forms may be
-normalized later for retrieval but should be recorded before normalization.
-Short pages are warnings, not automatic failures. No OCR or automatic repair is
-performed. The optional extractor comparison reports token-set Jaccard agreement;
-it is not a gold-standard accuracy score.
+### Important interpretation rules
+
+All signals are heuristics, not ground truth. The reversal score is based on a
+finite list of known corrupted tokens and is **not** a general Arabic RTL or
+reversed-line detector. A high score does not justify reversing a line or page.
+Lam-alef patterns are candidate indicators and can match unrelated corrupted
+strings; they do not establish the correct original text.
+
+The optional \`fix_lam_alef_candidate()\` function returns the original text,
+a separate proposed candidate, and a change log. It never overwrites the source
+and explicitly marks the candidate as not automatically approved. Do not feed
+candidate repairs into the research corpus until they have been independently
+reviewed against the PDF image or a trusted source.
+
+Latin fragments may be legitimate references, URLs, identifiers, and
+bibliographies; presentation forms may be normalized later for retrieval but
+should be recorded before normalization. Short pages are warnings, not
+automatic failures. No OCR or automatic text repair is performed.
 
 ### CLI
 
-```bash
-python -m first_principles_ai.pdf_quality corpus/article.pdf \
+\`\`\`bash
+python -m first_principles_ai.pdf_quality corpus/article.pdf \\
   --extractor pymupdf --compare-extractors --out results/pdf-quality
-```
+\`\`\`
 
-The output contains `pdf_quality_report.json` and `pdf_page_quality.csv`.
-PyMuPDF is installed by `pip install -e ".[pdf]" `. For extractor comparison,
-install pdfplumber separately. The comparison fails clearly if either extractor
-is unavailable; it does not silently substitute a different parser.
+The output contains \`pdf_quality_report.json\` and \`pdf_page_quality.csv\`.
+PyMuPDF is installed by \`pip install -e ".[pdf]"\`. For extractor comparison,
+install pdfplumber separately. The comparison reports token-set Jaccard
+agreement and page-count differences; it is not a gold-standard accuracy score.
 
 ## 5. Provenance fields to retain
 
@@ -94,6 +108,7 @@ For each corpus item, retain:
 - PDF SHA-256, file size, version, and download date.
 - Extraction tool/version, page-level quality report, OCR status, and warnings.
 - Third-party figure/table exclusions and any publisher correspondence.
+- Original extracted text hash, any proposed repair, repair diff, reviewer, and approval.
 
 Keep license decision and extraction-quality decision as separate fields. A
 well-extracted PDF may still lack reuse permission; a correctly licensed PDF may
@@ -105,3 +120,8 @@ The HTML fetcher only requests the supplied article URL, permits HTTP(S), limits
 the response size, and does not follow extracted links. It is a discovery aid,
 not a complete crawler or legal service. A human reviewer must inspect the
 publisher's applicable terms and the actual version used before redistribution.
+
+The extraction checker does not establish semantic completeness: a table,
+column, footnote, or figure caption may be omitted while the extracted text
+still appears clean. Visually inspect representative pages from every source
+PDF, including complex layouts and pages with warnings.
