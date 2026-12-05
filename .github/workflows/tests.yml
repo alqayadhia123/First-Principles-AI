@@ -12,4 +12,14 @@ jobs:
         with:
           python-version: "3.11"
       - run: python -m pip install -e ".[dev]"
-      - run: pytest
+      - name: Run unit tests
+        run: pytest -q
+      - name: Run Arabic retrieval demo
+        run: python -m first_principles_ai.arabic_retrieval_experiment --demo --seeds 3 --out results/arabic-retrieval-demo
+      - name: Upload demo outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arabic-retrieval-demo-results
+          path: results/arabic-retrieval-demo/
+          if-no-files-found: warn
