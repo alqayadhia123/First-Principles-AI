@@ -220,3 +220,151 @@ CREATE INDEX IF NOT EXISTS idx_page_run ON page_quality(ex_run_id);
 CREATE INDEX IF NOT EXISTS idx_qrel_query ON qrel(query_id,is_final);
 CREATE INDEX IF NOT EXISTS idx_run_condition ON experiment_run(cond_id,retriever_id,chunker_id,repair_id);
 CREATE INDEX IF NOT EXISTS idx_result_query ON run_query_result(query_id);
+
+CREATE TABLE IF NOT EXISTS journal (
+  journal_id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  publisher TEXT,
+  country TEXT,
+  languages TEXT,
+  journal_license TEXT REFERENCES license_policy(spdx),
+  license_scope TEXT NOT NULL DEFAULT 'journal' CHECK (license_scope IN ('journal','article')),
+  doaj_url TEXT,
+  source_note TEXT,
+  verified INTEGER NOT NULL DEFAULT 0 CHECK (verified IN (0,1)),
+  verified_on TEXT
+);
+
+CREATE TABLE IF NOT EXISTS document_journal (
+  doc_id INTEGER PRIMARY KEY REFERENCES document(doc_id) ON DELETE CASCADE,
+  journal_id INTEGER NOT NULL REFERENCES journal(journal_id)
+);
+
+CREATE TABLE IF NOT EXISTS ground_truth_page (
+  doc_id INTEGER NOT NULL REFERENCES document(doc_id) ON DELETE CASCADE,
+  page_no INTEGER NOT NULL CHECK (page_no>0),
+  text_path TEXT NOT NULL,
+  method TEXT NOT NULL CHECK (method IN ('publisher_text','manual_correction','html_version')),
+  verified_by TEXT,
+  PRIMARY KEY(doc_id,page_no)
+);
+
+CREATE TABLE IF NOT EXISTS extraction_eval (
+  ex_run_id INTEGER NOT NULL REFERENCES extraction_run(ex_run_id) ON DELETE CASCADE,
+  page_no INTEGER NOT NULL CHECK (page_no>0),
+  cer REAL CHECK (cer IS NULL OR cer>=0),
+  wer REAL CHECK (wer IS NULL OR wer>=0),
+  PRIMARY KEY(ex_run_id,page_no)
+);
+
+CREATE TABLE IF NOT EXISTS detector_validation (
+  validation_id INTEGER PRIMARY KEY,
+  defect_code TEXT NOT NULL REFERENCES defect_type(code),
+  checker_version TEXT NOT NULL,
+  n_pages INTEGER NOT NULL CHECK (n_pages>0),
+  tp INTEGER NOT NULL CHECK (tp>=0),
+  fp INTEGER NOT NULL CHECK (fp>=0),
+  fn INTEGER NOT NULL CHECK (fn>=0),
+  tn INTEGER NOT NULL CHECK (tn>=0),
+  labeled_by TEXT,
+  validated_on TEXT
+);
+
+CREATE TABLE IF NOT EXISTS annotator (
+  annotator_id INTEGER PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  role TEXT NOT NULL CHECK (role IN ('author','judge','adjudicator')),
+  training_done INTEGER NOT NULL DEFAULT 0 CHECK (training_done IN (0,1))
+);
+
+CREATE TABLE IF NOT EXISTS research_question (
+  rq_id TEXT PRIMARY KEY,
+  text_ar TEXT NOT NULL,
+  is_optional INTEGER NOT NULL DEFAULT 0 CHECK (is_optional IN (0,1))
+);
+
+CREATE TABLE IF NOT EXISTS hypothesis (
+  hyp_id TEXT PRIMARY KEY,
+  rq_id TEXT NOT NULL REFERENCES research_question(rq_id),
+  text_ar TEXT NOT NULL,
+  rejection_rule TEXT NOT NULL,
+  preregistered_at TEXT,
+  outcome TEXT NOT NULL DEFAULT 'untested'
+    CHECK (outcome IN ('untested','supported','rejected','inconclusive'))
+);
+
+CREATE TABLE IF NOT EXISTS research_gap (
+  gap_id INTEGER PRIMARY KEY,
+  text_ar TEXT NOT NULL,
+  addressed_by TEXT
+);
+
+CREATE TABLE IF NOT EXISTS field_problem (
+  problem_id INTEGER PRIMARY KEY,
+  stakeholder TEXT NOT NULL,
+  problem_ar TEXT NOT NULL,
+  validation_status TEXT NOT NULL DEFAULT 'hypothesis'
+    CHECK (validation_status IN ('hypothesis','confirmed','refuted')),
+  component TEXT
+);
+
+CREATE TABLE IF NOT EXISTS field_interview (
+  interview_id INTEGER PRIMARY KEY,
+  problem_id INTEGER REFERENCES field_problem(problem_id),
+  stakeholder TEXT NOT NULL,
+  interviewed_on TEXT NOT NULL,
+  institution TEXT,
+  consent INTEGER NOT NULL CHECK (consent IN (0,1)),
+  finding TEXT,
+  anonymized INTEGER NOT NULL DEFAULT 1 CHECK (anonymized IN (0,1))
+);
+
+CREATE TABLE IF NOT EXISTS archive_survey (
+  survey_id INTEGER PRIMARY KEY,
+  institution TEXT NOT NULL,
+  collection TEXT,
+  surveyed_on TEXT NOT NULL,
+  n_files INTEGER NOT NULL CHECK (n_files>=0),
+  n_with_text_layer INTEGER,
+  n_scanned INTEGER,
+  n_defective_sample INTEGER,
+  sample_size INTEGER,
+  note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS threat (
+  threat_id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('internal','construct','external','conclusion')),
+  text_ar TEXT NOT NULL,
+  mitigation_ar TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','mitigated','accepted'))
+);
+
+CREATE TABLE IF NOT EXISTS task (
+  task_id INTEGER PRIMARY KEY,
+  week_start INTEGER NOT NULL,
+  week_end INTEGER NOT NULL,
+  title_ar TEXT NOT NULL,
+  deliverable TEXT,
+  status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo','doing','done','blocked')),
+  depends_on INTEGER REFERENCES task(task_id),
+  CHECK (week_end>=week_start)
+);
+
+CREATE TABLE IF NOT EXISTS reference_item (
+  ref_id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  venue TEXT,
+  identifier TEXT,
+  used_for TEXT,
+  verified_against_source INTEGER NOT NULL DEFAULT 0 CHECK (verified_against_source IN (0,1))
+);
+
+CREATE TABLE IF NOT EXISTS artifact (
+  artifact_id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('code','data','report','figure','paper','ci_log')),
+  path TEXT NOT NULL,
+  sha256 TEXT,
+  exp_id INTEGER REFERENCES experiment(exp_id),
+  created_at TEXT NOT NULL
+);
