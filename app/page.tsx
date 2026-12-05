@@ -6,7 +6,15 @@ type PageReport = {
   page: number;
   chars: number;
   arabic_letter_ratio: number;
+  arabic_letters: number;
+  arabic_base_letters: number;
+  arabic_presentation_letters: number;
+  presentation_chars: number;
   presentation_ratio: number;
+  replacement_chars: number;
+  control_chars: number;
+  bidi_control_chars: number;
+  replacement_control_chars: number;
   mojibake_signals: number;
   spaced_letter_runs: number;
   glued_long_tokens: number;
@@ -24,6 +32,8 @@ type PdfResult = {
   total_chars: number;
   pages: PageReport[];
   warnings: string[];
+  warning_counts: Record<string, number>;
+  warning_types_count: number;
   text_preview: string;
   limitations: string[];
 };
@@ -49,6 +59,9 @@ const flagLabels: Record<string, string> = {
   low_text_volume_possible_scan_or_sparse_page: "نص قليل — قد تكون الصفحة مصوّرة أو شبه فارغة",
   low_arabic_letter_ratio: "نسبة الحروف العربية منخفضة",
   replacement_or_control_characters: "محارف استبدال أو تحكم",
+  unicode_replacement_character: "محرف Unicode بديل (U+FFFD)",
+  disallowed_control_characters: "محارف تحكم غير مسموح بها",
+  bidi_format_controls_review: "علامات اتجاه النص — مراجعة السياق",
   possible_mojibake_fragments: "اشتباه تشوّه ترميز",
   encoding_recovery_candidate_available: "يتوفر مرشح لاستعادة الترميز",
   arabic_integrity_heuristic_alert: "تنبيه سلامة النص العربي",
@@ -61,6 +74,7 @@ const flagLabels: Record<string, string> = {
 };
 
 function formatRatio(value: number) {
+  if (!Number.isFinite(value) || value < 0 || value > 1) return "—";
   return `${(value * 100).toFixed(1)}%`;
 }
 
@@ -231,11 +245,11 @@ export default function Home() {
                 <div className="metric-card"><small>عدد الصفحات</small><strong>{pdfResult.page_count}</strong><span>صفحة مستخرجة</span></div>
                 <div className="metric-card"><small>إجمالي المحارف</small><strong>{pdfResult.total_chars.toLocaleString("en")}</strong><span>من طبقة النص</span></div>
                 <div className="metric-card"><small>صفحات بتنبيهات</small><strong>{warningCount}</strong><span>تحتاج فحصاً بشرياً</span></div>
-                <div className="metric-card"><small>إشارات مختلفة</small><strong>{pdfResult.warnings.length}</strong><span>أنواع مؤشرات مرصودة</span></div>
+                <div className="metric-card"><small>إشارات مختلفة</small><strong>{pdfResult.warning_types_count}</strong><span>أنواع مؤشرات مرصودة</span></div>
               </div>
-              <div className="panel page-table-panel"><div className="table-heading"><h3>تفاصيل الصفحات</h3><span>Page-level diagnostics</span></div><div className="table-scroll"><table><thead><tr><th>الصفحة</th><th>المحارف</th><th>نسبة العربية</th><th>أشكال العرض</th><th>إشارات الترميز</th><th>الحالة</th></tr></thead><tbody>{pdfResult.pages.map((page) => <tr key={page.page}><td>صفحة {page.page}</td><td>{page.chars.toLocaleString("en")}</td><td>{formatRatio(page.arabic_letter_ratio)}</td><td>{formatRatio(page.presentation_ratio)}</td><td>{page.mojibake_signals}</td><td><span className={page.status === "warn" ? "table-status warn" : "table-status ok"}>{page.status === "warn" ? "مراجعة" : "سليم مبدئياً"}</span></td></tr>)}</tbody></table></div></div>
+              <div className="panel page-table-panel"><div className="table-heading"><h3>تفاصيل الصفحات</h3><span>Page-level diagnostics</span></div><div className="table-scroll"><table><thead><tr><th>الصفحة</th><th>المحارف</th><th>نسبة العربية</th><th>أشكال العرض</th><th>الاستبدال</th><th>التحكم</th><th>اتجاه النص</th><th>إشارات الترميز</th><th>الحالة</th></tr></thead><tbody>{pdfResult.pages.map((page) => <tr key={page.page}><td>صفحة {page.page}</td><td>{page.chars.toLocaleString("en")}</td><td>{formatRatio(page.arabic_letter_ratio)}</td><td>{formatRatio(page.presentation_ratio)}</td><td>{page.replacement_chars}</td><td>{page.control_chars}</td><td>{page.bidi_control_chars}</td><td>{page.mojibake_signals}</td><td><span className={page.status === "warn" ? "table-status warn" : "table-status ok"}>{page.status === "warn" ? "مراجعة" : "سليم مبدئياً"}</span></td></tr>)}</tbody></table></div></div>
               <div className="results-bottom">
-                <div className="panel"><div className="table-heading"><h3>المؤشرات المكتشفة</h3><span>{pdfResult.warnings.length} نوع</span></div>{pdfResult.warnings.length ? <ul className="warning-list">{pdfResult.warnings.map((flag) => <li key={flag}><span>!</span>{flagLabels[flag] || flag}</li>)}</ul> : <p className="empty-state">لم تُسجل مؤشرات وفق العتبات الحالية. هذا لا يثبت خلو المستند من العيوب.</p>}</div>
+                <div className="panel"><div className="table-heading"><h3>المؤشرات المكتشفة</h3><span>{pdfResult.warnings.length} نوع</span></div>{pdfResult.warnings.length ? <ul className="warning-list">{pdfResult.warnings.map((flag) => <li key={flag}><span>!</span>{flagLabels[flag] || flag}<small> · {pdfResult.warning_counts[flag] ?? 0} صفحة</small></li>)}</ul> : <p className="empty-state">لم تُسجل مؤشرات وفق العتبات الحالية. هذا لا يثبت خلو المستند من العيوب.</p>}</div>
                 <div className="panel"><div className="table-heading"><h3>حدود التقرير</h3><span>READ CAREFULLY</span></div><ul className="limitations">{pdfResult.limitations.map((item) => <li key={item}>{item}</li>)}</ul></div>
               </div>
               <div className="panel preview-panel"><div className="table-heading"><h3>معاينة النص المستخرج</h3><span>أول 6,000 محرف</span></div><pre dir="auto">{pdfResult.text_preview || "لم يتم استخراج نص من طبقة PDF."}</pre></div>

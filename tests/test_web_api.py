@@ -71,6 +71,14 @@ def test_pdf_api_parses_multipart_and_analyzes_real_pdf():
     assert payload["total_chars"] > 0
     assert len(payload["sha256"]) == 64
     assert payload["limitations"]
+    assert payload["warning_types_count"] == len(payload["warnings"])
+    assert isinstance(payload["warning_counts"], dict)
+    page_report = payload["pages"][0]
+    assert 0.0 <= page_report["arabic_letter_ratio"] <= 1.0
+    assert 0.0 <= page_report["presentation_ratio"] <= 1.0
+    assert page_report["replacement_chars"] >= 0
+    assert page_report["control_chars"] >= 0
+    assert page_report["bidi_control_chars"] >= 0
 
 
 def test_upload_and_page_limits_are_explicit():
