@@ -48,11 +48,6 @@ INSERT OR IGNORE INTO retriever_config VALUES
 ('E5_SMALL','dense','intfloat/multilingual-e5-small','query: ','passage: ','{}',0),
 ('HYBRID_RRF','hybrid',NULL,NULL,NULL,'{"fusion":"rrf","rrf_k":60}',0);
 
-INSERT OR IGNORE INTO experiment(name,hyp_id,description,status) VALUES
-('E1_reversal_gradient','H1','Compare retrieval under C0-C3 corruption conditions using paired query-level metrics.','planned'),
-('E2_defect_family','H1','Compare distinct Arabic extraction defect families; run only when validated corruption generators exist.','planned'),
-('E3_repair_recovery','H2','Measure repair recovery against C0/R0 with explicit no-gap handling.','planned');
-
 INSERT OR IGNORE INTO annotator(code,role,training_done) VALUES
 ('A1','author',0),('J1','judge',0),('J2','judge',0),('ADJ','adjudicator',0);
 
@@ -95,3 +90,8 @@ INSERT OR IGNORE INTO reference_item(title,venue,identifier,used_for,verified_ag
 ('RAG Evaluation Survey','arXiv','2405.07437','مقاييس تقييم RAG',0),
 ('OCR Cascading Impact on RAG','arXiv','2412.02592','تأثير أخطاء الاستخراج',0),
 ('Optimizing RAG for Arabic','arXiv','2506.06339','استرجاع النص العربي',0);
+
+INSERT OR IGNORE INTO experiment(name,hyp_id,description,status) VALUES
+('E1_reversal_gradient','H1','Compare retrieval under C0-C3 corruption conditions using paired query-level metrics.','planned'),
+('E2_defect_family','H1','Compare distinct Arabic extraction defect families; run only when validated corruption generators exist.','planned'),
+('E3_repair_recovery','H2','Measure repair recovery against C0/R0 with explicit no-gap handling.','planned');
