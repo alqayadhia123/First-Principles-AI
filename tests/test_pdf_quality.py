@@ -6,6 +6,7 @@ def test_clean_arabic_page_has_no_flags():
     result = analyze_page(text, min_chars=50)
     assert result.status == "ok"
     assert result.arabic_letter_ratio > 0.8
+    assert result.arabic_integrity_verdict == "ok"
 
 
 def test_replacement_character_is_flagged():
@@ -29,3 +30,21 @@ def test_invalid_thresholds_raise():
     import pytest
     with pytest.raises(ValueError):
         analyze_page("text", expected_arabic_ratio=1.5)
+
+
+def test_common_mojibake_is_reported_as_heuristic_alert():
+    result = analyze_page("ظپظٹ " * 10, min_chars=10)
+    assert result.mojibake_signals > 0
+    assert "arabic_integrity_heuristic_alert" in result.flags
+
+
+def test_lam_alef_suspicion_is_warning_not_automatic_failure():
+    result = analyze_page("ط§ط§ظ„ " * 10, min_chars=10)
+    assert result.lam_alef_suspicious > 0
+    assert "possible_lam_alef_order_issue" in result.flags
+    assert result.status == "warn"
+
+
+def test_short_text_does_not_become_automatic_rejection():
+    result = analyze_page("عنوان قصير", min_chars=100)
+    assert result.status == "warn"
