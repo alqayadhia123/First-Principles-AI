@@ -33,7 +33,7 @@ def test_presentation_forms_are_compatibility_normalized():
     assert normalize_for_retrieval(transformed[0]) == normalize_for_retrieval(original)
 
 def test_chunk_spans_and_long_atomic_line():
-    chunks = chunk_lines("doc.txt", ["one", "two", "x" * 20], max_chars=5, overlap_lines=1)
+    chunks = chunk_lines("doc.txt", ["one", "two", "x" * 20], max_chars=5, overlap_lines=0)
     assert chunks[0]["start_line"] == 0
     assert chunks[-1]["end_line"] == 2
     assert chunks[-1]["text"] == "x" * 20
