@@ -17,22 +17,22 @@ class Chunk:
         d["section_path"] = list(self.section_path)
         return d
 
-HEADING = re.compile(r"^\\s{0,3}(#{1,6})\\s+(.+?)\\s*$")
-FENCE = re.compile(r"^\\s*(?:\\x60{3}|~{3})")
-LIST = re.compile(r"^\\s*(?:[-*+]\\s|\\d+[.)]\\s)")
-TABLE = re.compile(r"^\\s*\\|.*\\|\\s*$")
-BOUNDARY = re.compile(r"(?<=[.!?؟۔؛])(?:[\\\"'»”)]*)\\s+(?=[\\w\\u0600-\\u06FF«“(])")
+HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.+?)\s*$")
+FENCE = re.compile(r"^\s*(?:\x60{3}|~{3})")
+LIST = re.compile(r"^\s*(?:[-*+]\s|\d+[.)]\s)")
+TABLE = re.compile(r"^\s*\|.*\|\s*$")
+BOUNDARY = re.compile(r"(?<=[.!?؟۔؛])(?:[\"'»”)]*)\s+(?=[\w\u0600-\u06FF«“(])")
 
 def split_sentences(text):
     return [p.strip() for p in BOUNDARY.split(text.strip()) if p.strip()]
 
 def _blocks(text):
-    lines = text.replace("\\r\\n", "\\n").replace("\\r", "\\n").split("\\n")
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     out, buf, kind, fenced = [], [], None, False
     def flush():
         nonlocal buf, kind
         if buf:
-            value = "\\n".join(buf).strip()
+            value = "\n".join(buf).strip()
             if value:
                 out.append((value, kind or "paragraph"))
         buf, kind = [], None
@@ -80,24 +80,20 @@ def _blocks(text):
 def _pack(units, max_chars, overlap_units, min_chars):
     result, current = [], []
     for unit in units:
-        if current and len("\\n".join(current + [unit])) > max_chars:
-            result.append("\\n".join(current))
+        if current and len("\n".join(current + [unit])) > max_chars:
+            result.append("\n".join(current))
             current = current[-overlap_units:] if overlap_units else []
         current.append(unit)
     if current:
-        result.append("\\n".join(current))
+        result.append("\n".join(current))
     if len(result) > 1 and len(result[-1]) < min_chars:
-        merged = result[-2] + "\\n" + result[-1]
+        merged = result[-2] + "\n" + result[-1]
         if len(merged) <= max_chars:
             result[-2:] = [merged]
     return result
 
 def chunk_document(text, *, document_id="document", max_chars=900, overlap_units=1, min_chars=120, normalize_arabic=False):
-    """Structure-aware chunking; optional conservative Arabic Unicode normalization.
-
-    Atomic tables/lists/code may exceed max_chars. Normalization is opt-in to
-    preserve source text and offsets by default.
-    """
+    """Structure-aware chunking; optional conservative Arabic Unicode normalization."""
     if max_chars < 1:
         raise ValueError("max_chars must be positive")
     if overlap_units < 0 or min_chars < 0:
@@ -115,7 +111,7 @@ def chunk_document(text, *, document_id="document", max_chars=900, overlap_units
         units = [value] if kind in {"code", "table", "list"} else (split_sentences(value) or [value])
         for piece in _pack(units, max_chars, overlap_units, min_chars):
             if pending:
-                piece = pending + "\\n" + piece
+                piece = pending + "\n" + piece
                 pending = None
             rows.append((piece, kind, tuple(sections)))
     if pending:
@@ -135,7 +131,7 @@ def recursive_split(text, *, max_chars=900):
     if len(text) <= max_chars:
         return [text]
     output = []
-    for paragraph in text.split("\\n\\n"):
+    for paragraph in text.split("\n\n"):
         if len(paragraph) <= max_chars:
             output.append(paragraph)
             continue
