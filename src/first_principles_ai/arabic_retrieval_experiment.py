@@ -46,7 +46,7 @@ def corrupt_lines(lines: list[str], condition: str, seed: int) -> tuple[list[str
     if condition == "C0":
         return list(lines), []
     rng = random.Random(seed)
-    count = int(round(len(lines) * RATIOS[condition]))
+    count = min(len(lines), max(1, int(round(len(lines) * RATIOS[condition])))) if lines else 0
     selected = set(rng.sample(range(len(lines)), count)) if count else set()
     presentation_map = _presentation_form_map() if condition == "C5" else {}
     output = []
