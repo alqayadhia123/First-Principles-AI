@@ -30,3 +30,22 @@ def test_non_string_input_is_rejected():
     import pytest
     with pytest.raises(TypeError):
         propose_cp1256_to_utf8(None)
+
+
+def test_complete_user_sample_recovers_all_eight_paragraphs():
+    from pathlib import Path
+
+    fixture = Path(__file__).parent / "fixtures" / "arabic_cp1256_mojibake_sample.txt"
+    damaged = fixture.read_text(encoding="utf-8")
+    result = propose_cp1256_to_utf8(damaged)
+    assert result.changed is True
+    assert result.candidate is not None
+    recovered = result.candidate
+    assert recovered.startswith("مقدمة: يهدف هذا البحث")
+    assert "مشكلة الدراسة: تتمثل المشكلة" in recovered
+    assert "عينة مكونة من مئتي طالب" in recovered
+    assert "معامل ألفا كرونباخ" in recovered
+    assert "وجود أثر إيجابي ذي دلالة إحصائية" in recovered
+    assert "التعلم المخصص يحسن دافعية الطلاب" in recovered
+    assert "سياسات واضحة لحماية بيانات الطلاب" in recovered
+    assert recovered.rstrip().endswith("والكوادر المؤهلة.")
