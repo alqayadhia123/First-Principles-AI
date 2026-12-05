@@ -310,6 +310,9 @@ def run_experiment(documents: dict[str, list[str]], questions: list[dict], *,
             "ci_low", "ci_high", "p_raw", "p_holm"])
         writer.writeheader()
         writer.writerows(comparisons)
+    provenance["dataset_class"] = "synthetic_demo_or_user_supplied_unverified_corpus"
+    provenance["demo_warning"] = ("Built-in demo questions quote exact synthetic evidence markers; "
+        "this is a pipeline smoke test, not a representative retrieval benchmark.")
     provenance["repair_status"] = "C6 omitted: no validated reversal-repair algorithm is implemented."
     provenance["normalization"] = "NFKC, tashkeel/tatweel/BiDi cleanup; no reversal or guessed decoding."
     (out_dir / "provenance.json").write_text(json.dumps(provenance, ensure_ascii=False, indent=2),
