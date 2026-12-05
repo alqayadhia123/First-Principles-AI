@@ -78,3 +78,14 @@ def test_upload_and_page_limits_are_explicit():
 
     assert MAX_UPLOAD_BYTES == 4 * 1024 * 1024
     assert MAX_PAGES == 30
+
+
+def test_health_endpoint_confirms_pdf_runtime_dependency():
+    instance, captured = _capture_handler()
+    instance.path = "/api/analyze"
+    instance.do_GET()
+
+    assert captured["status"] == 200
+    assert captured["payload"]["status"] == "ok"
+    assert captured["payload"]["pdf_dependency"] is True
+    assert captured["payload"]["pdf_engine_version"]
