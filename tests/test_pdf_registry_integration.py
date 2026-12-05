@@ -36,7 +36,7 @@ def test_ingest_pdf_persists_extraction_pages_and_heuristic_flags(tmp_path, monk
             "SELECT raw_text_path FROM extraction_run WHERE ex_run_id=?",
             (ex_run_id,),
         ).fetchone()
-        assert (tmp_path / "raw" / f"{doc_id}-{report["sha256"][:12]}.txt").is_file()
+        assert (tmp_path / "raw" / f"{doc_id}-{report['sha256'][:12]}.txt").is_file()
         assert run["raw_text_path"].endswith(f"{doc_id}-{report['sha256'][:12]}.txt")
         pages = con.execute(
             "SELECT page_no,status FROM page_quality WHERE ex_run_id=? ORDER BY page_no",
