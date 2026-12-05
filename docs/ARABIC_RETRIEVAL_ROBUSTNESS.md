@@ -54,3 +54,31 @@ C5 tests compatibility presentation forms, not arbitrary mojibake or wrong byte
 decoding; NFKC may normalize these forms by design. BM25 is a lexical baseline:
 Dense Retrieval, generation, answer correctness, and RAG faithfulness are out
 of scope. The synthetic demo must not be presented as real-world evidence.
+
+
+## Dataset validity audit (important)
+
+The built-in demo is a **synthetic pipeline smoke test**, not an Arabic retrieval
+benchmark. Each generated question contains the exact synthetic evidence marker
+(e.g. a document/line identifier) that appears in its target source line. This
+creates direct lexical overlap and makes the task substantially easier and
+less representative than natural user queries. Results from --demo must not be
+used to claim real-world BM25 robustness, Arabic language understanding, or
+RAG quality.
+
+C1-C3 measure character reversal of selected lines; C4 measures word-order
+shuffling; C5 applies Unicode compatibility presentation forms. Because the
+retrieval tokenizer applies NFKC, C5 may be normalized back to ordinary Arabic
+characters before indexing. Therefore C5 is a normalization-control condition,
+not a general mojibake/encoding-corruption test.
+
+Before research claims, build a manually reviewed corpus with:
+- independently authored natural-language questions that do not quote evidence;
+- source-level qrels reviewed by at least two annotators or adjudicated;
+- multiple relevant passages where appropriate and explicit unanswerable cases;
+- provenance (source URL/license/version, collection date, document hash);
+- train/dev/test separation by source document to prevent leakage;
+- reported corpus size, topic coverage, dialect/register, and annotation agreement.
+
+The CI demo run validates execution and output generation only. It is not
+evidence for a performance conclusion.
