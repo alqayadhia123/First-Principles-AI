@@ -1,7 +1,4 @@
-"""Arabic text diagnostics and conservative Unicode preprocessing.
-
-This module deliberately does not guess a source encoding or reverse text.
-"""
+"""Arabic text diagnostics and conservative Unicode preprocessing."""
 from __future__ import annotations
 
 import re
@@ -9,11 +6,12 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-ARABIC = re.compile(r"[\\u0600-\\u06FF]")
-PRESENTATION = re.compile(r"[\\uFB50-\\uFDFF\\uFE70-\\uFEFF]")
-TASHKEEL = re.compile(r"[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]")
-BIDI = re.compile(r"[\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]")
-TOKEN = re.compile(r"[\\u0621-\\u064A]+")
+ARABIC = re.compile(r"[\u0600-\u06FF]")
+PRESENTATION = re.compile(r"[\uFB50-\uFDFF\uFE70-\uFEFF]")
+TASHKEEL = re.compile(r"[\u064B-\u065F\u0670\u06D6-\u06ED]")
+BIDI = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
+TOKEN = re.compile(r"[\u0621-\u064A\u066E-\u06D3\u06FA-\u06FC\u0750-\u077F]+")
+
 COMMON_MOJIBAKE = {
     "ظپظٹ", "ظ…ظ†", "ط¹ظ„ظ‰", "ط¥ظ„ظ‰", "ط§ظ„ظ‰", "ط£ظ†",
     "ط§ظ†", "ط¹ظ†", "ظ…ط¹", "ظ‡ط°ط§", "ظ‡ط°ظ‡", "ط§ظ„طھظٹ",
@@ -33,7 +31,7 @@ def clean_text(text: str, *, remove_tashkeel: bool = True,
     if remove_bidi:
         value = BIDI.sub("", value)
     if remove_tatweel:
-        value = value.replace("\\u0640", "")
+        value = value.replace("\u0640", "")
     if remove_tashkeel:
         value = TASHKEEL.sub("", value)
     return value
@@ -57,12 +55,11 @@ class ArabicTextReport:
 def analyze(text: str) -> ArabicTextReport:
     if not isinstance(text, str):
         raise TypeError("text must be str")
-    # Count before NFKC: normalization can convert presentation forms.
     arabic_chars = len(ARABIC.findall(text))
     presentation_chars = len(PRESENTATION.findall(text))
-    normalized_tokens = tokens(text)
-    forward = sum(token in COMMON_MOJIBAKE for token in normalized_tokens)
-    reversed_hits = sum(token in REVERSED_MOJIBAKE for token in normalized_tokens)
+    found = tokens(text)
+    forward = sum(token in COMMON_MOJIBAKE for token in found)
+    reversed_hits = sum(token in REVERSED_MOJIBAKE for token in found)
     ratio = presentation_chars / max(arabic_chars + presentation_chars, 1)
     score = float(reversed_hits - forward)
     if arabic_chars + presentation_chars < 20:
@@ -87,8 +84,8 @@ def fix_line(line: str) -> str:
 
 
 def fix_text(text: str) -> str:
-    """Conservatively normalize text while preserving all line boundaries."""
-    return "\\n".join(fix_line(line) for line in text.split("\\n"))
+    """Conservatively normalize text while preserving line boundaries."""
+    return "\n".join(fix_line(line) for line in text.split("\n"))
 
 
 def scan_pdf(path: str | Path) -> list[tuple[int, str, ArabicTextReport]]:
@@ -100,7 +97,6 @@ def scan_pdf(path: str | Path) -> list[tuple[int, str, ArabicTextReport]]:
             "PDF scanning requires PyMuPDF; install with "
             "'pip install first-principles-ai[pdf]'."
         ) from exc
-
     results = []
     with fitz.open(path) as document:
         for page_number, page in enumerate(document, 1):
