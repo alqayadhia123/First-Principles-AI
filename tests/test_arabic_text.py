@@ -1,6 +1,13 @@
 import pytest
 
-from first_principles_ai.arabic_text import analyze, clean_text, fix_text, scan_pdf, tokens
+from first_principles_ai.arabic_text import (
+    analyze,
+    clean_text,
+    fix_lam_alef_candidate,
+    fix_text,
+    scan_pdf,
+    tokens,
+)
 
 
 def test_clean_text_removes_diacritics_tatweel_and_bidi():
@@ -51,3 +58,25 @@ def test_chunker_arabic_normalization_is_opt_in():
     normalized = chunk_document(source, normalize_arabic=True, overlap_units=0, min_chars=0)
     assert preserved[0].text == source
     assert normalized[0].text == "مرحبا بالعالم."
+
+
+def test_lam_alef_candidate_is_review_only_and_preserves_original():
+    original = "ظ‡ظ„ظ„ط§"
+    result = fix_lam_alef_candidate(original)
+    assert result["original"] == original
+    assert result["changed"] is True
+    assert result["automatic_approval"] is False
+    assert result["candidate"] == "ط§ظ„ظ„ظ‡"
+
+
+def test_lam_alef_candidate_leaves_unmatched_text_unchanged():
+    original = "هذا نص عربي طبيعي"
+    result = fix_lam_alef_candidate(original)
+    assert result["candidate"] == original
+    assert result["changed"] is False
+
+
+def test_analyze_exposes_lam_alef_suspicion_without_repair():
+    report = analyze("ط§ط§ظ„")
+    assert report.lam_alef_bad_hits > 0
+    assert report.lam_alef_suspicious > 0
