@@ -164,9 +164,10 @@ def inspect_pdf_license(path: str | Path, *, first_pages: int = 3) -> dict[str, 
                 "warning": "Install first-principles-ai[pdf] to inspect PDF text."}
     evidence = []
     with fitz.open(file_path) as document:
-        page_indices = list(range(min(first_pages, len(document))))
-        if len(document) > first_pages:
-            page_indices.append(len(document) - 1)
+        page_count = len(document)
+        page_indices = list(range(min(first_pages, page_count)))
+        if page_count > first_pages:
+            page_indices.append(page_count - 1)
         seen_pages = set()
         for index in page_indices:
             if index in seen_pages:
@@ -177,7 +178,7 @@ def inspect_pdf_license(path: str | Path, *, first_pages: int = 3) -> dict[str, 
                 evidence.append({**item, "page": index + 1})
     return {
         "source": "pdf", "path": str(file_path), "sha256": digest.hexdigest(),
-        "page_count": len(document), "pages_inspected": sorted(i + 1 for i in seen_pages),
+        "page_count": page_count, "pages_inspected": sorted(i + 1 for i in seen_pages),
         "checked_at_utc": datetime.now(timezone.utc).isoformat(),
         "status": "evidence_found" if evidence else "no_explicit_license_found",
         "evidence": evidence,
