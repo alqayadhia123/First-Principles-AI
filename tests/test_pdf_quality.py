@@ -54,5 +54,7 @@ def test_cp1256_mojibake_is_flagged_with_review_only_recovery_candidate():
     result = analyze_page("ظ…ظ‚ط¯ظ…ط©: ظٹظ‡ط¯ظپ " * 4, min_chars=10)
     assert result.encoding_recovery_available is True
     assert result.encoding_recovery_encoding == "cp1256->utf-8"
+    assert result.mojibake_signals > 0
+    assert result.arabic_integrity_verdict == "possible_mojibake"
     assert "encoding_recovery_candidate_available" in result.flags
     assert result.status == "warn"
