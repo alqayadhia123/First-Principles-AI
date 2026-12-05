@@ -37,7 +37,7 @@ def test_ingest_pdf_persists_extraction_pages_and_heuristic_flags(tmp_path, monk
             (ex_run_id,),
         ).fetchone()
         assert (tmp_path / "raw" / f"{doc_id}.txt").is_file()
-        assert run["raw_text_path"].endswith(f"{doc_id}.txt")
+        assert run["raw_text_path"].endswith(f"{doc_id}-{report['sha256'][:12]}.txt")
         pages = con.execute(
             "SELECT page_no,status FROM page_quality WHERE ex_run_id=? ORDER BY page_no",
             (ex_run_id,),
@@ -82,3 +82,29 @@ def test_ingest_pdf_rejects_unknown_extractor(tmp_path):
     with connect_database(db_path) as con:
         with pytest.raises(ValueError, match="extractor"):
             ingest_pdf(con, pdf_path, extractor="unknown")
+
+
+def test_real_pymupdf_text_layer_round_trip(tmp_path):
+    fitz = pytest.importorskip("fitz")
+    pdf_path = tmp_path / "real-text-layer.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "PDF extraction integration smoke test")
+    document.save(pdf_path)
+    document.close()
+
+    db_path = initialize_database(tmp_path / "real.sqlite")
+    with connect_database(db_path) as con:
+        doc_id, ex_run_id, report = ingest_pdf(
+            con, pdf_path, min_chars=1, raw_text_dir=tmp_path / "raw"
+        )
+        assert report["page_count"] == 1
+        assert report["extractor"] == "pymupdf"
+        raw_path = con.execute(
+            "SELECT raw_text_path FROM extraction_run WHERE ex_run_id=?",
+            (ex_run_id,),
+        ).fetchone()["raw_text_path"]
+        assert "PDF extraction integration smoke test" in open(raw_path, encoding="utf-8").read()
+        assert con.execute(
+            "SELECT n_pages FROM document WHERE doc_id=?", (doc_id,)
+        ).fetchone()["n_pages"] == 1
