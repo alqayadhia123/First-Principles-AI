@@ -45,6 +45,19 @@ def test_ingest_pdf_persists_extraction_pages_and_heuristic_flags(tmp_path, monk
         assert [(row["page_no"], row["status"]) for row in pages] == [
             (1, "warn"), (2, "warn")
         ]
+        detail = con.execute(
+            """SELECT alphabetic_chars,replacement_control_chars,presentation_chars,
+                      presentation_ratio,mojibake_signals,spaced_letter_runs,
+                      glued_long_tokens,tashkeel_line_starts,duplicate_line_ratio,
+                      lam_alef_suspicious,flags_json
+               FROM page_quality WHERE ex_run_id=? AND page_no=1""",
+            (ex_run_id,),
+        ).fetchone()
+        assert detail["alphabetic_chars"] > 0
+        assert detail["presentation_chars"] == 0
+        assert detail["presentation_ratio"] == 0
+        assert isinstance(detail["flags_json"], str)
+        assert "low_text_volume_possible_scan_or_sparse_page" in detail["flags_json"]
         flags = con.execute(
             """SELECT d.code FROM page_quality p
                JOIN page_flag f ON f.pq_id=p.pq_id
